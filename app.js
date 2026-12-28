@@ -3,6 +3,7 @@
 const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)];
 const F=Farm, S=Scene, art=Produce, canvas=$('#yard'), panel=$('#panel'), modal=$('#modal');
 const paths={
+  snow:'<path d="M2 12h20M7 3l10 18M7 21 17 3M4 9l3 3-3 3M20 9l-3 3 3 3M6 6l3 1 2-4M18 6l-3 1-2-4M6 18l3-1 2 4M18 18l-3-1-2 4" stroke="#497d93"/>',
   menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
   arrow:'<path d="M3 12h17M13 5l7 7-7 7"/>',
   back:'<path d="M20 12H4m7-7-7 7 7 7"/>',
@@ -32,16 +33,14 @@ const btn=(id,label,cls='soft',arg='',off=false)=>'<button data-act="'+id+'" dat
 const item=k=>'<canvas data-item="'+k+'"></canvas>';
 const controls=(...args)=>'<div class="controls">'+args.join('')+'</div>';
 const row=(pic,title,info,end)=>'<div class="row">'+pic+'<div class="desc">'+title+'<small>'+info+'</small></div>'+end+'</div>';
+const W=Valley, P=Panels.create({$,icon,html,item,row,btn,controls,show,close,flash,save,travel,way,rest,view,bedAction,sleep,
+  sync,beginFishing,tableScene,photo,waitUntil,help,menu,profile:()=>form(true),getScreen:()=>screen});
+let statusAt=0,focusBefore=null,suspended=false,lastPlace='',legacy=false,restGuest=null;
 function pictures(scope=document){
-  scope.querySelectorAll('[data-item]').forEach(c=>{
-    c.width=128;c.height=128;
-    const id=c.dataset.item;
-    if(id==='hen')Actors.draw(c.getContext('2d'),'hen',64,117,107,'idle',-1,2);
-    else art.draw(c.getContext('2d'),id,3,64,122,117,117);
-  });
+  scope.querySelectorAll('[data-item]').forEach(c=>art.picture(c));
   scope.querySelectorAll('[data-character]').forEach(c=>{
-    c.width=165;c.height=372;
-    Actors.draw(c.getContext('2d'),c.dataset.character,82,357,342,'idle',c.dataset.character==='boy'?1:-1,0);
+    c.width=190;c.height=380;
+    Actors.draw(c.getContext('2d'),c.dataset.character,95,367,350,'idle',c.dataset.character==='girl'?-1:1,0);
   });
 }
 function flash(msg,length=2200){
@@ -51,44 +50,83 @@ function flash(msg,length=2200){
 function soundIcon(){
   const e=$('.music');e.innerHTML=icon(sound?'sound':'quiet');e.setAttribute('aria-label',sound?'关闭声音':'开启声音');
 }
+
 function load(){
-  try{sound=localStorage.getItem(F.key+'.audio')!=='0';stored=localStorage.getItem(F.key)}
-  catch(e){storageGood=false}
+  let old;
+  try{
+    sound=(localStorage.getItem(F.key+'.audio')??localStorage.getItem(F.previousKey+'.audio')??localStorage.getItem(F.legacyKey+'.audio'))!=='0';
+    stored=localStorage.getItem(F.key);
+    // 只在没有新档时读旧档。新档损坏应进入恢复页，不能用更早的小院覆盖。
+    if(stored===null)old=localStorage.getItem(F.previousKey)??localStorage.getItem(F.legacyKey);
+  }catch(e){storageGood=false}
   Nature.set(sound);soundIcon();
-  if(stored){
-    try{s=F.validate(JSON.parse(stored))}
+  if(stored!=null||old!=null){
+    try{s=F.validate(JSON.parse(stored??old));legacy=!!old}
     catch(e){invalid=true}
   }
   titleText();
 }
 function titleText(){
-  $('#enterText').textContent=invalid?'恢复存档':s?'回到小院':'走进山谷';
-  $('#motto').textContent=s?s.name+'，'+s.dog+'在院子里等你。':'愿你在这里，过上自己喜欢的生活。';
+  if(ready)$('#enterText').textContent=invalid?'恢复存档':s?'回到山谷':'走进山谷';
+  $('#motto').textContent=s?s.name+'，'+s.dog+'在等你。':'愿你在这里，过上自己喜欢的生活。';
 }
 function save(){
   if(!s||mode!=='play'||invalid||stale)return;
   try{
     if(stored!==localStorage.getItem(F.key)){
-      stale=true;flash('另一个窗口更新了存档，请在手册中导出当前进度。',5500);return;
+      stale=true;flash('另一个窗口更新了存档，请在手册中导出当前进度。',5200);return;
     }
-    const text=JSON.stringify(s);
-    localStorage.setItem(F.key,text);stored=text;storageGood=true;saveTicks=0;
+    if(!suspended)s.stamp=Date.now();
+    const json=JSON.stringify(s);
+    localStorage.setItem(F.key,json);stored=json;storageGood=true;saveTicks=0;
   }catch(e){if(storageGood)flash('浏览器未能保存，请用手册导出存档。',4200);storageGood=false}
 }
-function show(id,title,body){
+function show(id,title,body,layout=''){
+  const same=screen===id,top=same?panel.scrollTop:0;
+  if(!same&&!stale&&storageGood){clearTimeout(timer);$('#notice').hidden=true}
+  if(modal.hidden)focusBefore=document.activeElement;
   screen=id;pressed.clear();modal.hidden=false;
+  panel.className=layout;panel.dataset.page=id;
   panel.innerHTML=btn('close',icon('close'),'close')+'<h2>'+html(title)+'</h2>'+body;
   panel.querySelector('.close').setAttribute('aria-label','关闭');
-  panel.setAttribute('aria-label',title);panel.scrollTop=0;pictures(panel);
-  panel.focus({preventScroll:true});
+  panel.setAttribute('aria-label',title);pictures(panel);panel.scrollTop=top;
+  if(!same)panel.focus({preventScroll:true});
 }
-function close(){modal.hidden=true;modal.style.height='';screen='';panel.innerHTML='';updateHUD()}
-function enter(){
-  mode='play';screen='';viewing=false;selected=-1;
+function close(){
+  if(screen==='dishEnd'&&restGuest)endDinner();
+  modal.hidden=true;modal.style.height='';screen='';panel.replaceChildren();
+  if(focusBefore?.isConnected&&focusBefore.matches('button'))focusBefore.focus({preventScroll:true});
+  focusBefore=null;time=0;updateHUD();
+}
+function sync(){
+  if(!s||mode!=='play')return;
+  S.refresh();updateHUD();save();if(!Fishing.active())S.draw();
+}
+async function enter(imported=null){
+  const next=imported||s;
+  if(sleeping||!next)return;
+  sleeping=true;
+  if(imported)next.stamp=Date.now();
+  const {days}=F.away(next);
+  if(!await Air.prepare(next)){
+    sleeping=false;
+    flash('这幅画面没能打开。'+(imported?'现有进度没有变化。':'请检查游戏文件是否齐全。'),4300);return;
+  }
+  // 先确认新地点能画出来，再替换存档。旧进度和导入预览在此之前都可用。
+  if(imported){
+    s=imported;fileData=null;invalid=false;stale=false;legacy=false;
+    try{stored=localStorage.getItem(F.key)}catch(e){}
+  }
+  mode='play';screen='';viewing=false;selected=-1;lastPlace='';
   $('#title').hidden=true;$('#world').hidden=false;
-  S.setState(s);setView(false);S.draw();close();save();
+  P.bind(s);S.setState(s);setView(false);S.update(0,{x:0,y:0});S.draw();close();
+  sleeping=false;sync();
   if(!storageGood)flash('这里无法自动存档，离开前请导出存档。',4500);
-  else flash('欢迎回家，'+s.name+'。');
+  else if(legacy){flash('小院搬进了新山谷。旧版的存档还在原处。',3700);legacy=false}
+  else if(days)flash('欢迎回来。山谷里已经过了 '+days+' 天，收成都在。',3300);
+  else if(s.place==='cottage'&&F.dawn(s)){
+    Nature.play('morning');flash('早安，'+s.name+'。'+(s.weather==='rain'?'今天不用浇水了。':'窗外传来鸡鸣声。'),2500);
+  }else flash('欢迎回来，'+s.name+'。');
 }
 function home(){
   save();mode='title';close();$('#title').hidden=false;$('#world').hidden=true;
@@ -100,147 +138,273 @@ function form(isEdit){
   show('profile',isEdit?'我和我的金毛':'谁要搬进小院？',
     '<div class="pieces">'+['boy','girl'].map(k=>btn('role','<canvas data-character="'+k+'"></canvas>'+(k==='boy'?'男孩':'女孩'),'choice'+(role===k?' on':''),k)).join('')+'</div>'+
     '<label class="field">你的名字<input id="yourName" maxlength="10" autocomplete="off" placeholder="小禾" value="'+html(prevName)+'"></label>'+
-    '<label class="field"><span><img src="assets/liuyi.png" alt="" class="avatar">金毛的名字</span><input id="dogName" autocomplete="off" maxlength="10" placeholder="六一" value="'+html(prevDog)+'"></label>'+
+    '<label class="field"><span><img src="assets/liuyi.webp" alt="" class="avatar">金毛的名字</span><input id="dogName" autocomplete="off" maxlength="10" placeholder="六一" value="'+html(prevDog)+'"></label>'+
     btn('confirm',isEdit?'保存更改':'带六一回家','primary wide'));
   $('#dogName').addEventListener('input',()=>{if(!editing)$('[data-act="confirm"]').textContent='带'+F.cleanName($('#dogName').value,'六一')+'回家'});
 }
 function finishProfile(){
   const name=F.cleanName($('#yourName').value,'小禾'),dog=F.cleanName($('#dogName').value,'六一');
-  if(editing){Object.assign(s,{name,dog,role});save();close();flash('小院里有你，也有'+dog+'。')}
+  if(editing){Object.assign(s,{name,dog,role});sync();close();flash('小院里有你，也有'+dog+'。')}
   else{s=F.create(role,name,dog);enter()}
 }
+
 function setView(v){
+  if(viewing&&!v&&S.restAt==='porch'&&Hearth.unread(s,0))flash('把今晚画在了手记里。',2300);
   viewing=v;S.quiet(v);$('#hud').hidden=v;$('.music').hidden=v;$('.back').hidden=!v;
-  if(!v)S.fit();
+  if(!v){S.fit();updateHUD()}
 }
+function view(){close();setView(true);flash('轻点画面，就能回到日常。',1550)}
+function rest(id){
+  close();S.rest(id);Garden.rest(s);setView(true);save();flash('坐一会儿。轻点画面就能起身。',2100);
+}
+function endDinner(){
+  restGuest=null;S.stop();S.fit();S.refresh();S.draw();
+}
+function tableScene(guest){
+  clearTimeout(timer);$('#notice').hidden=true;
+  restGuest=guest||'alone';
+  S.rest('table');S.refresh();S.draw();
+}
+function photo(){
+  close();S.draw();
+  const url=S.snapshot();
+  if(!url){view();flash('这个入口不支持直接保存照片。现在可以截屏留念。',3200);return}
+  P.postcard(url);
+}
+const defaults={
+  yard:['seedBag','种子'],cottage:['pan','做饭'],meadow:['axe','庄园'],brook:['rod','钓鱼'],wood:['rod','钓鱼'],village:['hamper','赶集'],
+  garden:['blossom','花园']
+};
 function updateHUD(){
   if(mode!=='play')return;
-  const stamp=F.clock(s),weather=s.weather==='rain'?'rain':F.night(s)>.52?'moon':'sun';
+  const weather=F.snow(s)?'snow':s.weather==='rain'?'rain':F.night(s)>.52?'moon':'sun';
   if(prevWeather!==weather){$('#sun').innerHTML=icon(weather);prevWeather=weather}
-  if(lastClock!==stamp||$('#clock').dataset.weather!==weather){
-    $('#clock').textContent=stamp+' · '+({sun:'晴',rain:'小雨',moon:'夜晚'})[weather];
-    $('#clock').dataset.weather=weather;lastClock=stamp;
+  const set=(q,x)=>{const el=$(q);if(el.textContent!==String(x))el.textContent=x};
+  set('#clock',F.clock(s)+' · '+F.skyName(s));set('#today',F.seasonName(s.day)+' · 第 '+s.day+' 天');set('#wallet',s.coins);
+  $('#hud').classList.toggle('many',s.day>9||s.coins>999);
+  $('#hud').classList.toggle('wealthy',s.coins>99999);
+  const count=F.ids.reduce((n,k)=>n+F.available(s,k),0);
+  set('#count',count>99?'99+':count||'');
+  set('#mailCount',Life.letters(s).some(k=>!s.lettersRead.includes(k.id))||s.keepsakes.some((d,i)=>Hearth.unread(s,i))?'•':'');
+  if(s.place!==lastPlace){
+    const [k,n]=defaults[s.place];
+    const c=$('#context canvas');c.dataset.item=k;art.picture(c);set('#context b',n);
+    $('#where').textContent=W.places[s.place].title;
+    $('#world').setAttribute('aria-label',W.places[s.place].title);
+    lastPlace=s.place;
   }
-  const set=(q,x)=>{if($(q).textContent!==String(x))$(q).textContent=x};
-  set('#today','初夏 · 第 '+s.day+' 天');set('#wallet',s.coins);
-  set('#count',F.ids.reduce((n,k)=>n+s.bag[k],0)||'');
-  const tip=(s.seen||s.harvests&&s.sold&&s.plots.every(Boolean))?'':!s.harvests?'点红番茄，摘下来':!s.sold?'去集市卖菜':'点空地，种下种子';
+  const tip=s.place==='yard'&&Friends.visitor(s)?'有人来啦':s.place==='brook'&&Friends.ready(s)&&!Friends.lit(s)?'点亮溪桥':
+    s.place==='cottage'&&!s.visited.includes('yard')?'和'+s.dog+'出门':
+    s.place==='yard'&&!s.harvests&&s.plots.slice(0,6).some(F.ripe)?'摘下红番茄':
+    s.place==='village'&&!s.sold&&F.value(s)?'去卖收成':
+    s.place==='wood'&&s.picked===0?'找一找野菇':'';
   set('#tip',tip);
 }
-function seedList(i=-1){
-  selected=i;
-  const body=F.crops.map(k=>row(item(k),F.data[k].name+' × '+s.seeds[k],
-    '收获 2 份 · 每份 '+F.data[k].sale+' 金币',
-    s.seeds[k]?btn('plant','播种','primary',k):btn('market','去买'))).join('');
-  show('seeds',i===-1?'我的种子':'这块地种什么？',body+
-    '<p>'+(i<0?'选好种子，自动种在第一块空地。':'浇水能让它长快些。忘了浇，也会有收获。')+'</p>'+btn('market','去集市补种子'));
+function waitUntil(minute){
+  if(minute<=s.minute||minute>=1440){flash('这个时辰已经过去啦。');return}
+  close();F.advance(s,minute-s.minute);S.update(.01,{x:0,y:0});sync();
+  flash(minute===1050?'天色暖起来了。':minute===1245?'院子里的灯亮了。':'山谷里已经是 '+F.clock(s)+'。');
 }
-function sellRows(){
-  return F.ids.filter(k=>s.bag[k]).map(k=>row(item(k),F.data[k].name+' × '+s.bag[k],
-    '每份 '+F.data[k].sale+' 金币',btn('sell','卖 '+s.bag[k]*F.data[k].sale+' 金币','soft',k))).join('')||
-    '<p>篮子空空的。去摘些菜，或看看鸡舍吧。</p>';
-}
-const sellBtn=()=>btn('sell','全部卖出 · '+F.value(s)+' 金币','primary wide','all',!F.value(s));
-function bag(){
-  show('bag','我的菜篮',sellRows()+(F.value(s)?sellBtn():'')+
-    controls(btn('market','逛集市'),btn('coop','去鸡舍')));
-}
-function market(tab='buy'){
-  const tabs='<div class="tabs">'+[['buy','买种子'],['sell','卖收成'],['yard','小院添置']].map(([k,n])=>btn('tab',n,k===tab?'on':'',k)).join('')+'</div>';
-  const dec=['栅栏边的花丛','彩旗','夜晚的灯串'];
-  let content='';
-  if(tab==='buy')content=F.crops.map(k=>row(item(k),F.data[k].name,
-    '还有 '+s.seeds[k]+' 粒 · 收获可卖 '+F.data[k].sale*2+' 金币',
-    btn('buy',F.data[k].price+' 金币买 1 粒','primary',k,s.coins<F.data[k].price))).join('');
-  if(tab==='sell')content=sellRows()+sellBtn();
-  if(tab==='yard')content=row(item('hen'),'母鸡','已有 '+s.hens+' 只 · 每天各下一个蛋',
-    btn('hen',s.hens===5?'鸡舍已满':'28 金币','primary','',s.hens===5||s.coins<28))+
-    dec.map((n,i)=>row('<i>'+icon(i===2?'moon':i===0?'sun':'home')+'</i>',n,
-    s.decor>i?'已经布置好':s.decor===i?'买下就能在院子里看见':'先添置'+dec[i-1],btn('decor',s.decor>i?'已拥有':(12+i*16)+' 金币','soft',i,s.decor!==i||s.coins<12+i*16))).join('');
-  show('market'+tab,'溪畔集市 · '+s.coins+' 金币',tabs+content);
-}
-function animalPage(){
-  show('animals','院子里的伙伴',
-    row('<img class="avatar" style="width:63px;height:63px" src="assets/liuyi.png" alt="金毛">',html(s.dog),'金毛寻回犬',btn('dog','陪它玩','primary'))+
-    row(item('hen'),'母鸡 × '+s.hens,'鸡窝里有 '+s.eggs+' 枚蛋',btn('coop','去鸡舍','primary'))+
-    controls(btn('change','换角色或改名')));
-}
-function pet(){
-  show('dog',s.dog,'<img class="avatar" src="assets/liuyi.png" alt="金毛小像">'+
-    '<p>'+html(s.dog)+'歪了歪脑袋，尾巴摇个不停。</p>'+
-    controls(btn('pat','摸摸头','primary'),btn('ball','扔个球'),btn('call','到我身边'))+
-    '<div class="sub">一起玩过 '+s.pet+' 次</div>');
-}
-function coop(){
-  show('coop','小鸡舍',row(item('hen'),s.hens+' 只母鸡',s.fed?'今天吃得饱饱的。':'谷粒备好了，喂鸡能多收一轮蛋。',btn('feed',s.fed?'喂过了':'撒谷粒','soft','',s.fed))+
-    row(item('egg'),'鸡蛋 × '+s.eggs,'每天清早会有新的鸡蛋。',btn('collect','捡鸡蛋','primary','',!s.eggs))+
-    controls(btn('bag','我的菜篮'),btn('tab','再养一只','soft','yard')));
-}
-function weather(){
-  show('weather','窗外的天气','<p>现在是第 '+s.day+' 天，'+F.clock(s)+'。</p><p>下雨时，雨水会浇透院子里的每一块菜地。</p>'+
-    controls(btn('sky',icon('sun')+' 晴天',s.weather==='sun'?'primary':'soft','sun'),btn('sky',icon('rain')+' 小雨',s.weather==='rain'?'primary':'soft','rain'))+
-    controls(btn('evening','等到傍晚'),btn('sleep','睡到明早')));
-}
-function house(){
-  show('house',s.name+'的小屋','<p>今天是搬来的第 '+s.day+' 天。<br>已经收过 '+s.harvests+' 茬菜，和'+html(s.dog)+'玩了 '+s.pet+' 次。</p>'+
-    '<div class="note"><p>睡一晚，菜就熟了。鸡舍里也会多几枚蛋。</p></div>'+
-    controls(btn('sleep','睡到明早','primary'),btn('view','坐下看风景'))+controls(btn('change','换角色或改名'),btn('weather','看看天气')));
-}
-function menu(){
-  save();
-  const status=!storageGood||stale?'当前无法自动保存，请导出进度。':'进度自动保存在当前浏览器。换设备前请先导出。';
-  show('menu','小院手册','<p>'+status+'</p><div class="menu-grid">'+
-    btn('help','怎么玩')+btn('weather','天气与时间')+btn('change','角色与金毛')+btn('view','静静看风景')+
-    btn('export','导出存档')+btn('file','导入存档')+btn('full',document.fullscreenElement?'退出全屏':'全屏')+btn('home','返回封面')+'</div>'+btn('close','继续散步','primary wide'));
-}
-function help(){
-  show('help','在晚风谷的第一天',
-    '<div class="note"><p>轻点草地就能散步。用两根手指或鼠标滚轮拉近看，拖动画面能环顾四周。</p>'+
-    '<p>点空菜畦选种子，点小苗浇水，等它闪起金光就能摘了。摘下来的菜和捡到的蛋都可以去集市卖。</p>'+
-    '<p>轻点金毛和鸡舍，或从下方的伙伴去找它们。小屋可以睡到明早，左上角可以换天气。</p>'+
-    '<p>晚上十一点会进入新的一天。离开游戏时，小院的时光会停下来。</p></div>'+controls(btn('menu','返回手册'),btn('close','我去试试','primary')));
-}
-function bedAction(i,k){
-  const [x,y]=S.plots[i],p=s.plots[i];
-  if(!p&&!k){seedList(i);return}
-  if(!k&&p.watered&&!F.ripe(p)){
-    flash(F.data[p.id].name+'喝饱水了，还有约 '+Math.ceil((F.data[p.id].time-p.age)/2.2)+' 秒。');return;
-  }
-  const face=i%3===2?-1:i%3===0?1:s.x>x?-1:1;
-  S.go(x-face*83,y+36,()=>{
-    S.work();
-    if(k){
-      if(F.plant(s,i,k)){s.seen=1;S.text(x,y-42,'种下了'+F.data[k].name);Nature.play('seed')}
-    }else{
-      const result=F.tend(s,i);
-      if(result==='harvest'){S.text(x,y-61,F.data[p.id].name+' +2');Nature.play('harvest')}
-      if(result==='water'){S.splash(x,y);S.text(x,y-60,'浇好水了','#e5fcff');Nature.play('water')}
-    }
-    save();updateHUD();
-  },face);
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function travel(to,after,byFoot=false){
+  if(sleeping||!F.places.includes(to))return;
+  const from=s.place;
+  close();S.stop();pressed.clear();setView(false);
+  if(to===from&&!byFoot){after?.();return}
+  sleeping=true;
+  const fade=$('#fade');
+  fade.classList.add('crossing');Nature.play(from==='cottage'||to==='cottage'?'door':'seed');
+  const [ok]=await Promise.all([Air.prepare(s,to),delay(195)]);
+  if(!ok){fade.classList.remove('crossing');sleeping=false;flash('画面还没准备好，稍后可以再来。');return}
+  const [x,y]=W.arrival(from,to);
+  F.travel(s,to,x,y);
+  S.setState(s,from);S.update(0,{x:0,y:0});S.draw();
+  sync();fade.classList.remove('crossing');
+  sleeping=false;time=0;
+  if(byFoot&&from==='village'&&to==='brook'){
+    [s.x,s.y]=W.bridge.at(-1);
+    S.trail(W.bridge.slice().reverse(),after);
+  }else if(after)after();
+  else if(to==='village'&&F.isFair(s))flash('今天赶集，农产和溪鲜每份多卖 2 枚金币。',2800);
+  else if(to==='yard'&&Friends.visitor(s))flash(F.friend(s,Friends.visitor(s))+'在门口等你。');
+  else if(to==='brook'&&Friends.together(s))flash('老乔给你留了一个钓位。');
 }
 function sleep(){
   if(sleeping)return;
   close();S.stop();sleeping=true;Nature.play('sleep');$('#fade').classList.add('sleep');
-  setTimeout(()=>{F.newDay(s);s.x=433;s.y=557;S.setState(s);S.update(0,keys);S.draw();save();updateHUD()},520);
-  setTimeout(()=>{sleeping=false;$('#fade').classList.remove('sleep');flash(s.weather==='rain'?'清早下起了小雨，菜地已经浇好。':'早安，去看看今天的收成吧。')},1140);
+  const tomorrow={...s,day:s.day+1,place:'cottage'};
+  Promise.all([Air.prepare(tomorrow),delay(510)]).then(async ([ok])=>{
+    if(!ok){sleeping=false;$('#fade').classList.remove('sleep');flash('没读到明天的场景，原来的日子还在。');return}
+    F.newDay(s);F.travel(s,'cottage',...W.places.cottage.start);
+    S.setState(s);S.update(0,{x:0,y:0});sync();
+    await delay(555);sleeping=false;time=0;$('#fade').classList.remove('sleep');Nature.play('morning');
+    const note=Friends.visitor(s)?F.friend(s,Friends.visitor(s))+'来敲门了。':Friends.together(s)?'今天和老乔约好去白桦钓台。':
+      s.weather==='rain'?'窗外飘着'+F.skyName(s)+'，菜地已经浇好了。':F.isFair(s)?'钟楼下，大家开始赶集了。':'新鲜的鸡蛋在等你。';
+    flash(F.seasonName(s.day)+' · 第 '+s.day+' 天　'+note,3300);
+  });
+}
+function bedAction(i,k){
+  const [a,b]=W.plotRange(s);if(!Number.isInteger(i)||i<a||i>=b)return;
+  const [x,y]=S.plots[i],p=s.plots[i];
+  if(!p&&!k){P.seeds(i);return}
+  if(!k&&p.watered&&!F.ripe(p)){
+    flash(F.data[p.id].name+'喝饱水了，再过约 '+Math.ceil((F.data[p.id].time-p.age)/2.2)+' 分钟就熟。');return;
+  }
+  const face=s.x>x?-1:1;
+  S.go(x-face*48,y+79,()=>{
+    S.work();
+    if(k){
+      if(F.plant(s,i,k)){S.text(x,y-42,'种下了'+F.data[k].name);Nature.play('seed')}
+    }else{
+      const n=s.bag[p.id],result=F.tend(s,i);
+      if(result==='harvest'){
+        S.text(x,y-61,F.data[p.id].name+' +'+(s.bag[p.id]-n));Nature.play('harvest');
+        Hearth.enjoy(s,'harvest',2);
+      }
+      if(result==='water'){S.splash(x,y);S.text(x,y-60,'浇好水了','#e5fcff');Nature.play('water')}
+    }
+    sync();
+  },face);
+}
+async function beginFishing(id){
+  if(!Angling.spots[id]||sleeping)return;
+  const place=Angling.spots[id].place;
+  if(s.place!==place){await travel(place,()=>beginFishing(id));return}
+  close();S.stop();pressed.clear();sleeping=true;
+  $('#fade').classList.add('crossing');
+  const [ok]=await Promise.all([Air.prepare(s,'fishing-'+id),delay(190)]);
+  if(ok){
+    $('#world').hidden=true;$('.music').hidden=true;
+    Fishing.open(s,id,{
+      save,book:P.fishBook,help:P.fishHelp,playing:()=>modal.hidden&&!sleeping,
+      exit(){
+        $('#world').hidden=false;$('.music').hidden=false;
+        [s.x,s.y]=W.ground(s,s.x,s.y);
+        S.setState(s);S.update(0,{x:0,y:0});sync();time=0;
+      }
+    });
+  }else flash('没读到水面，稍后再来试试。');
+  $('#fade').classList.remove('crossing');sleeping=false;time=0;
+  if(ok&&Friends.together(s)&&s.guest!=='angler'&&id==='dock'){
+    if(F.addOnce(s.flags,'fishedTogether')){
+      s.bonds.angler+=2;F.note(s,'和老乔并肩坐在白桦钓台。');
+    }
+    flash('老乔说，今天我们慢慢等。',1950);save();
+  }
+}
+function way(kind,arg){
+  if(sleeping||!s)return;
+  close();
+  if(kind==='plot'){bedAction(+arg);return}
+  if(kind==='dog'){P.pet();return}
+  if(kind==='pasture'||kind==='wild'){P.actions[kind](arg);return}
+  if(kind==='find'){
+    const a=S.finds.find(f=>f.key===arg);
+    if(!a)return;
+    const face=s.x>a.x?-1:1;
+    S.go(a.x-52*face,a.y+19,()=>{
+      const o=Life.gather(s,a.key);if(!o)return;
+      if(Hearth.remember(s,o.id)){S.call();flash('手记里多了一张和'+s.dog+'的画。',2700)}
+      S.work();Nature.play('harvest');S.text(o.x,o.y-72,F.data[o.id].name+' +'+o.n);sync();
+    },face);
+    return;
+  }
+  if(kind==='building'){P.building(arg);return}
+  if(kind==='talk'){
+    const who=S.people.find(p=>p.id===arg);
+    if(!who){flash('朋友已经出门了，翻翻通讯录找找吧。');return}
+    const d=s.x>who.x?-1:1;
+    S.go(who.x-d*125,who.y+48,()=>P.talk(arg),d);return;
+  }
+  const q=S.resolveSign(kind+'-'+(arg||''));
+  if(!q)return;
+  if(kind==='fish')Air.prepare(s,'fishing-'+arg);
+  if(kind==='travel')Air.prepare(s,arg);
+  S.go(q.fx,q.fy,()=>{
+    if(kind==='travel'){
+      if(s.place==='brook'&&arg==='village')S.trail(W.bridge,()=>travel('village',null,true));
+      else travel(arg,null,true);
+    }else if(kind==='fish'){
+      if(arg==='dock')S.trail(W.dock,()=>beginFishing(arg));
+      else beginFishing(arg);
+    }else if(kind==='sit')rest(s.place==='wood'?'forest':'porch');
+    else if(kind==='shop')P.market(arg);
+    else if(kind==='clock')P.weather();
+    else P.actions[kind]?.(arg);
+  },q.x>q.fx?1:-1);
+}
+function checkOffline(worker,repair){
+  return new Promise(resolve=>{
+    const {port1,port2}=new MessageChannel();
+    const end=ok=>{clearTimeout(fallback);port1.close();resolve(ok)};
+    const fallback=setTimeout(()=>end(false),repair?120000:8000);
+    port1.onmessage=e=>end(e.data===true);
+    try{worker.postMessage(repair?'valley-repair':'valley-check',[port2])}
+    catch{end(false)}
+  });
+}
+async function offlineNote(note,repair=false){
+  if(!note?.isConnected)return;
+  const say=(key,label)=>{
+    if(note.isConnected){note.dataset.ready=key;note.innerHTML=label}
+  };
+  if(repair)say('busy','正在补齐离线版，请先保持联网。');
+  try{
+    const mgr=navigator.serviceWorker;
+    let reg=await mgr.getRegistration();
+    if(reg?.scope!==new URL('./',location.href).href)reg=null;
+    if(repair){
+      if(!reg)reg=await mgr.register('./sw.js');
+      else if(!reg.installing&&!reg.waiting)await reg.update();
+    }
+    if(reg?.installing||reg?.active?.state==='activating'||document.readyState!=='complete'){
+      say('busy','正在下载离线版，请先保持联网。');
+      setTimeout(()=>offlineNote(note),850);
+      return;
+    }
+    if(reg?.waiting)return say('next','新版已备好，关掉所有山谷页面再打开就能玩。');
+    if(reg?.active&&await checkOffline(reg.active,repair))return say('yes','离线版已备好，断网也能玩。');
+  }catch{}
+  say('no','离线版还没备好。'+btn('repairCache','联网重试','sub'));
+}
+function menu(){
+  save();
+  const status=!storageGood||stale?'当前无法自动保存，请导出进度。':'进度保存在当前浏览器。换设备前，先导出存档。';
+  const support=location.protocol.startsWith('http')&&window.isSecureContext&&'serviceWorker' in navigator;
+  const note=support?'<br><small id="cacheNote" role="status">正在检查离线版…</small>':'';
+  show('menu','山谷手册','<p>'+status+note+'</p><div class="menu-grid">'+
+    btn('help','玩法与操作')+btn('weather','时间与天气')+btn('change','我和金毛')+btn('signs',s.wandering?'显示路牌':'隐藏路牌')+
+    btn('photo','拍张照片')+btn('view','静静看风景')+btn('export','导出存档')+btn('file','读入存档')+
+    btn('full',document.fullscreenElement?'退出全屏':'全屏')+btn('home','返回封面')+'</div>'+btn('close','继续散步','primary wide'));
+  if(support)offlineNote($('#cacheNote'));
+}
+function help(){
+  show('help','刚搬来的一天',
+    '<div class="note"><p>点地面散步，点人和物品互动。拖动画面看四周，双指或滚轮缩放。电脑也能用方向键、WASD 或空格收线。</p>'+
+    '<p>在小院点成熟的菜收获，点空地选种子。浇水会长得快些。太阳、雨雪和换季都不会毁了收成。</p>'+
+    '<p>种甜玉米喂鸡，给小猪留根胡萝卜。镇上也卖饲料。食槽能放三天的口粮，空着它们也能自己找吃的。</p>'+
+    '<p>背篓里能留出晚饭。走过木桥去镇上，把多的东西卖掉。想省脚程，也能点地图直接去。</p>'+
+    '<p>点上方地名，能看到附近所有去处。打开手记，翻到「等一树花开」，在山坡种树、画小鹿，或看看邻居寄来的礼物。伙伴里能领养橘猫。</p>'+
+    '<p>按右下角的小窗藏起菜单，再点画面就能回来。点左上角看预报，也能放慢山谷里的时间。</p></div>'+
+    controls(btn('menu','返回手册'),btn('map','打开地图','primary')));
 }
 function exportSave(){
   const url=URL.createObjectURL(new Blob([JSON.stringify(s)],{type:'application/json'})),a=document.createElement('a');
   a.download='晚风谷-第'+s.day+'天-'+Date.now()+'.json';a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
 $('#file').addEventListener('change',async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const f=e.target.files[0];e.target.value='';if(!f)return;fileData=null;
   try{
-    if(f.size>200000)throw Error();
+    if(f.size>320000)throw Error();
     fileData=F.validate(JSON.parse(await f.text()));
     show('restore','回到这座小院？','<p>'+html(fileData.name)+'和'+html(fileData.dog)+' · 第 '+fileData.day+' 天 · '+fileData.coins+' 金币</p>'+
       '<p>读入后会替换当前进度。'+(s?'需要保留的话，可以先导出。':'')+'</p>'+
       controls(s?btn('export','先导出当前进度'):'',btn('restore','确认读入','primary')));
   }catch(_){flash('没有读到完整的晚风谷存档，原进度没有变化。',4000)}
 });
+
 const commands={
-  close,menu,market:()=>market(),help,house,weather,animals:animalPage,coop,bag,dog:pet,change:()=>form(true),home,sleep,
+  ...P.actions,close,menu,help,repairCache:()=>offlineNote($('#cacheNote'),true),change:()=>form(true),home,sleep,photo,
   start(){
     Nature.start();
     if(!ready){flash('正在打开院门，请稍等片刻。');return}
@@ -250,39 +414,25 @@ const commands={
   sound(){
     sound=!sound;Nature.set(sound);Nature.start();soundIcon();
     try{localStorage.setItem(F.key+'.audio',sound?'1':'0')}catch(e){}
-    flash(sound?'听听山谷的声音':'已静音',1200);
+    flash(sound?'听听山谷的声音':'已静音',1250);
   },
   role(id){role=id;$$('.choice').forEach(el=>el.classList.toggle('on',el.dataset.id===id))},
   confirm:finishProfile,file(){Nature.start();$('#file').click()},export:exportSave,
   restore(){
-    if(!fileData)return;
-    s=fileData;fileData=null;invalid=false;stale=false;
-    try{stored=localStorage.getItem(F.key)}catch(e){}
-    enter();
+    if(fileData)enter(fileData);
   },
-  prev(){S.shift(-1)},next(){S.shift(1)},
-  view(){close();setView(true);flash('轻点画面，回到小院。',1500)},leaveView(){setView(false)},
-  tab(id){market(id)},
-  buy(id){if(F.buy(s,id)){Nature.play('coins');market('buy');flash('买到了'+F.data[id].name+'种子。',1100)}},
-  sell(id){const v=F.sell(s,id);if(v){Nature.play('coins');if(screen==='bag')bag();else market('sell');flash('收到了 '+v+' 枚金币。')}},
-  seeds(){seedList()},
-  plant(id){
-    let i=selected<0?s.plots.indexOf(null):selected;
-    if(i<0){flash('菜畦都种满了，等下一次收获吧。');return}
-    close();bedAction(i,id);
+  prev(){S.shift(-1)},next(){S.shift(1)},view,leaveView(){setView(false)},
+  way(key){const q=S.resolveSign(key);if(q)way(q.kind,q.arg)},
+  signs(){s.wandering=!s.wandering;close();sync();flash(s.wandering?'路牌藏起来了。点上方地名也能找路。':'路牌放回来了。')},
+  tutorial(){
+    if(s.place==='cottage')way('travel','yard');
+    else if(s.place==='yard'){
+      if(Friends.visitor(s))way('talk',Friends.visitor(s));
+      else{const i=s.plots.slice(0,6).findIndex(F.ripe);if(i>=0)bedAction(i)}
+    }else if(s.place==='village')way('shop','sell');
+    else if(s.place==='brook')P.actions.story();
+    else if(s.place==='wood'&&S.finds.length)way('find',S.finds[0].key);
   },
-  decor(id){
-    const price=12+16*s.decor;
-    if(Number(id)!==s.decor||s.decor>=3||s.coins<price)return;
-    s.coins-=price;s.decor++;Nature.play('coins');close();flash('去看看栅栏边的新变化。');
-  },
-  hen(){if(s.coins>=28&&s.hens<5){s.coins-=28;s.hens++;Nature.play('coins');close();flash('新的小母鸡到家了。')}},
-  feed(){if(F.feed(s)){coop();flash('小鸡们都跑来吃谷粒了。');Nature.play('seed')}},
-  collect(){const n=F.collect(s);if(n){Nature.play('egg');close();flash('捡了 '+n+' 枚鸡蛋，放进了菜篮。')}},
-  pat(){close();S.pat()},call(){close();S.call();flash(s.dog+'，到这儿来。')},ball(){close();S.fetchBall();Nature.play('seed')},
-  sky(k){s.weather=k;close();flash(k==='rain'?'听，雨落在屋檐上。':'云散了，天放晴了。')},
-  evening(){s.minute=Math.max(s.minute,18*60+50);close();flash('晚风吹过了院子。')},
-  tutorial(){if(!s.harvests){const i=s.plots.findIndex(F.ripe);if(i>=0)bedAction(i);else help()}else if(!s.sold)market('sell');else seedList()},
   async full(){
     try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();close()}
     catch(e){flash('当前浏览器不支持全屏，可横握手机游玩。')}
@@ -294,19 +444,15 @@ document.addEventListener('click',e=>{
   const id=el.dataset.act;
   if(!modal.hidden&&!panel.contains(el))return;
   if(id!=='sound')Nature.play('click');
-  commands[id]?.(el.dataset.id);
-  if(mode==='play'){updateHUD();save()}
+  if(Object.hasOwn(commands,id))commands[id](el.dataset.id);
+  if(mode==='play'&&id!=='restore'){updateHUD();save()}
 });
-modal.addEventListener('click',e=>{if(e.target===modal)close()});
+modal.addEventListener('click',e=>{if(!sleeping&&e.target===modal)close()});
 function tap(x,y){
   if(viewing){setView(false);return}
-  const [where,i]=S.pick(x,y);
-  if(where==='dog')pet();
-  if(where==='home')house();
-  if(where==='coop')coop();
-  if(where==='market')market();
-  if(where==='plot')bedAction(i);
-  if(where==='walk')S.go(x,y);
+  const [kind,id]=S.pick(x,y);
+  if(kind==='walk')S.go(x,y);
+  else way(kind,id);
 }
 const touch=new Map();let moved=false,pinch=0;
 function span(){let [a,b]=touch.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))}
@@ -330,32 +476,77 @@ canvas.addEventListener('pointerup',e=>{
 });
 canvas.addEventListener('pointercancel',e=>{touch.delete(e.pointerId);moved=true});
 canvas.addEventListener('wheel',e=>{e.preventDefault();S.magnify(S.zoom*Math.exp(-e.deltaY*.001),e.clientX,e.clientY)},{passive:false});
+
 document.addEventListener('keydown',e=>{
+  if(sleeping)return;
+  if(Fishing.active()&&modal.hidden){Fishing.key(e);return}
   if(e.key==='Escape'){if(!modal.hidden)close();else if(viewing)setView(false);else if(mode==='play')menu();return}
-  if(!modal.hidden){if(e.key==='Enter'&&screen==='profile'&&e.target.matches('input'))finishProfile();return}
-  if(mode!=='play'||sleeping)return;
-  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyA','KeyD','KeyW','KeyS'].includes(e.code)){e.preventDefault();pressed.add(e.code)}
+  if(!modal.hidden){
+    if(e.key==='Enter'&&screen==='profile'&&e.target.matches('input'))finishProfile();
+    if(e.key==='Tab'){
+      const nodes=[...panel.querySelectorAll('button:not(:disabled),a,input,summary')].filter(n=>n.getClientRects().length);
+      if(!nodes.length)return;
+      if(e.shiftKey&&[panel,nodes[0]].includes(document.activeElement)){e.preventDefault();nodes.at(-1).focus()}
+      else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus()}
+    }
+    return;
+  }
+  if(mode!=='play')return;
+  if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyA','KeyD','KeyW','KeyS'].includes(e.code)){
+    e.preventDefault();if(viewing)setView(false);pressed.add(e.code);
+  }
+  if(!e.repeat&&!viewing&&e.code==='KeyM')P.actions.map();
+  if(!e.repeat&&!viewing&&e.code==='KeyB')P.actions.bag();
 });
 document.addEventListener('keyup',e=>pressed.delete(e.code));
 window.addEventListener('blur',()=>{pressed.clear();touch.clear();save()});
-document.addEventListener('visibilitychange',()=>{time=0;if(document.hidden)save()});
-window.addEventListener('pagehide',save);
+function hide(){
+  if(!suspended){save();suspended=true}
+  time=0;pressed.clear();touch.clear();
+}
+function resume(){
+  if(!suspended||document.hidden)return;suspended=false;time=0;
+  if(mode!=='play'||!s)return;
+  // 过场、烹饪、交易与咬口判定不会在后台偷偷进行。
+  if(modal.hidden&&!sleeping&&!Fishing.active()){
+    const away=F.away(s);if(away.days)flash('山谷里已经过了 '+away.days+' 天。');
+  }
+  else s.stamp=Date.now();
+  sync();
+}
+document.addEventListener('visibilitychange',()=>document.hidden?hide():resume());
+window.addEventListener('pagehide',hide);window.addEventListener('pageshow',resume);
 if(window.visualViewport){
   const vv=window.visualViewport;
-  vv.addEventListener('resize',()=>{modal.style.height=vv.height+'px';if(document.activeElement?.matches('input'))document.activeElement.scrollIntoView({block:'center'})});
+  vv.addEventListener('resize',()=>{
+    if(modal.hidden)return;
+    modal.style.height=vv.height+'px';
+    if(document.activeElement?.matches('input'))document.activeElement.scrollIntoView({block:'center'});
+  });
 }
 function loop(now){
   if(mode==='play'&&!document.hidden&&ready){
-    const dt=Math.min(.12,Math.max(0,(now-(time||now))/1000));
-    if(dt>.03||!time){
+    const dt=Math.min(.18,Math.max(0,(now-(time||now))/1000));
+    if(dt>(Fishing.active()?.014:.029)||!time){
       time=now;
       if(!sleeping&&modal.hidden){
         keys.x=Number(pressed.has('KeyD')||pressed.has('ArrowRight'))-Number(pressed.has('KeyA')||pressed.has('ArrowLeft'));
         keys.y=Number(pressed.has('KeyS')||pressed.has('ArrowDown'))-Number(pressed.has('KeyW')||pressed.has('ArrowUp'));
-        if(F.tick(s,dt)){flash('新的一天，早安。');save()}
-        S.update(dt,keys);updateHUD();
+        const oldHour=Math.floor(s.minute/60);
+        if(F.tick(s,dt)){flash('午夜，山谷进入了第 '+s.day+' 天。');save()}
+        else if(s.place==='village'&&oldHour!==Math.floor(s.minute/60)&&!Fishing.active())Nature.play('bell');
+        if(Fishing.active())Fishing.frame(dt);
+        else{
+          // 抚摸、叼球和门廊的萤火虫要到动作结束时才记入手记。
+          // 当场存好，别让玩家刚看到这份回忆就关掉页面时还得等下一次自动存档。
+          const season=F.season(s.day),before=s.keepsakes[season],pets=s.pet;
+          S.update(dt,keys);
+          if(s.pet!==pets||s.keepsakes[season]!==before)save();
+          if(statusAt<now){statusAt=now+260;updateHUD()}
+          if(!Fishing.active())S.draw();
+        }
         saveTicks+=dt;if(saveTicks>4)save();
-        Nature.weather(s.weather==='rain',F.night(s));S.draw();
+        Nature.weather(s.weather==='rain'&&!F.snow(s),F.night(s),Fishing.active()?'water':s.place);
       }
     }
   }else time=0;
@@ -363,6 +554,9 @@ function loop(now){
 }
 load();
 Promise.all([art.ready,Actors.ready,S.ready]).then(()=>{
-  ready=true;pictures();requestAnimationFrame(loop)
-}).catch(()=>flash('没有读到全部素材，请保留完整的游戏文件夹。',15000));
+  if(openingError){retryEntry();return}
+  ready=true;pictures();titleText();$('.begin').disabled=false;
+  if(s)Air.prepare(s);
+  requestAnimationFrame(loop);
+}).catch(retryEntry);
 })();
