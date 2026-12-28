@@ -1,0 +1,19 @@
+{
+  "name": "晚风谷 · Evening Breeze Valley",
+  "short_name": "晚风谷",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "lang": "zh-CN",
+  "theme_color": "#344b37",
+  "background_color": "#344b37",
+  "icons": [
+    {
+      "src": "assets/liuyi.png",
+      "sizes": "1254x1254",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

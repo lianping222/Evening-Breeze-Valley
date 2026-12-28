@@ -1,0 +1,7 @@
+.qa/
+__pycache__/
+*.py[cod]
+晚风谷-第*天-*.json
+*.log
+Thumbs.db
+.DS_Store
