@@ -1,4 +1,4 @@
-// 晚风谷 · 院子里的风声、水声和动作音效。所有声音都在本机合成。
+// 晚风谷 · 院子里的风声、水声和动作音效。动物叫声用本地音频播放，风、水和操作声实时合成。
 (() => {
   'use strict';
 
@@ -7,6 +7,19 @@
   let wet = false, night = 0, breeze = 1, nextBird = 0;
   let natureTimer, suspendTimer;
   const lastPlay = new Map();
+  let place='yard';
+  const calls=Object.fromEntries(['rooster','greeting','cluck','snuffle'].map(name=>{
+    const a=new Audio(assetURL('assets/'+name+'.mp3'));
+    a.preload='auto';a.playsInline=true;
+    return [name,a];
+  }));
+  function call(name,level){
+    const a=calls[name];
+    try{
+      a.currentTime=0;a.volume=level;
+      const p=a.play();if(p)p.catch(()=>{});
+    }catch(_){}
+  }
   const random = (low, high) => low + Math.random() * (high - low);
   const wanted = () => started && enabled && !paused && !away && !document.hidden;
   const silent = () => {};
@@ -34,9 +47,10 @@
 
   function mix() {
     const t = ctx.currentTime;
-    grass.setTargetAtTime(0.044 * breeze * (1 - night * 0.48), t, 1.05);
-    creek.setTargetAtTime(0.019 * (1 - night * 0.25), t, 0.7);
-    rain.setTargetAtTime(wet ? 0.04 * (0.8 + breeze * 0.2) : 0, t, 0.5);
+    const room=place==='cottage', water=place==='water'||place==='brook'||place==='wood';
+    grass.setTargetAtTime((room?.011:.044) * breeze * (1 - night * 0.48), t, 1.05);
+    creek.setTargetAtTime((room?.003:water?.046:.019) * (1 - night * 0.25), t, 0.7);
+    rain.setTargetAtTime(wet ? (room?.019:.045) * (0.8 + breeze * 0.2) : 0, t, 0.5);
   }
 
   function init() {
@@ -134,6 +148,24 @@
   }
 
   const effects = {
+    morning(){call('rooster',.35)},
+    welcome(){call('greeting',.52)},
+    cluck(){call('cluck',.63)},
+    snuffle(){call('snuffle',.61)},
+    cast(){rustle(940,.86,.48,.17,0,.14);rustle(2660,1.1,.32,.12,.07,.06)},
+    plop(){glide(235,103,.215,.105);drops(4,.031,.22);rustle(1670,1.15,.42,.14,0,.045)},
+    nibble(){glide(680,1320,.063,.018);rustle(1160,1.02,.096,.036)},
+    bite(){glide(357,122,.16,.13);rustle(985,1.2,.38,.19,0,.022);drops(6,.03,.29)},
+    reel(){rustle(1850,4,.07,.075);rustle(3460,2,.04,.07,.032,.002);glide(720,481,.044,.012)},
+    snap(){rustle(2320,2.3,.18,.16);glide(922,189,.19,.046)},
+    land(){rustle(777,.5,.65,.25,0,.04);rustle(1320,1.5,.38,.18,.18);drops(13,.033,.48)},
+    cook(){rustle(2870,.78,.98,.165,0,.04);rustle(3820,1.06,.65,.11,.18,.03);drops(6,.009,.45)},
+    chop(){rustle(346,.86,.26,.27);glide(168,90,.19,.145);rustle(1110,.8,.11,.11)},
+    door(){rustle(380,.92,.36,.16);glide(420,209,.13,.036,.076);glide(171,70,.22,.11,.26)},
+    bell(){
+      for(const f of [412,824,1123,1710,2372])glide(f,f*.999,2.8,.026*(412/f)**.5,.02,.005);
+      rustle(1280,1.3,.11,.06);
+    },
     click() {
       glide(590, 265, 0.068, 0.072);
       rustle(1400, 1.2, 0.05, 0.07, 0, 0.002);
@@ -201,6 +233,7 @@
     clearTimeout(suspendTimer);
     try {
       if (!wanted()) {
+        for(const a of Object.values(calls))a.pause();
         stopNature();
         if (!ctx || ctx.state === 'closed') return;
         if (!away && !document.hidden && ctx.state === 'running') {
@@ -244,9 +277,10 @@
     set(value) { enabled = !!value; sync(); },
     pause() { paused = true; sync(); },
     resume() { paused = false; sync(); },
-    weather(isRaining, nightLevel) {
+    weather(isRaining, nightLevel, nextPlace='yard') {
       const level = Math.round(Math.max(0, Math.min(1, Number(nightLevel) || 0)) * 25) / 25;
-      if (wet === !!isRaining && night === level) return;
+      if (wet === !!isRaining && night === level && nextPlace===place) return;
+      place=nextPlace;
       wet = !!isRaining;
       night = level;
       if (wanted() && ctx && ctx.state === 'running') mix();
