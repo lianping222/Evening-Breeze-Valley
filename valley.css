@@ -45,7 +45,7 @@
 #panel.atlas-page{padding:0;width:min(1120px,100%,calc((100dvh - 92px) * 1.77));overflow:hidden}
 #panel.atlas-page h2{position:absolute;z-index:1;pointer-events:none;font-size:clamp(20px,3.8vmin,35px);left:50%;translate:-50% 0;top:5.3%;margin:0;color:#553b24;letter-spacing:.21em;background:#fff2d8f0;box-shadow:0 3px 10px #4b311929;padding:5px 20px 6px 24px;border-radius:40px;border:1px solid #b78d52;white-space:nowrap}
 .atlas-page .close{background:#fff6dc;border:1px solid #c69858;box-shadow:0 3px 10px #4b311936}
-.county{position:relative;width:100%;aspect-ratio:16/9;background:url(assets/map.webp) center/cover no-repeat;border-radius:23px 23px 0 0}
+.county{position:relative;width:100%;aspect-ratio:16/9;background:url(assets/valley-map.webp) center/cover no-repeat;border-radius:23px 23px 0 0}
 .pin{position:absolute;transform:translate(-50%,-50%)}
 .map-label{background:linear-gradient(#fffae6,#ffebbc);color:#543d21;white-space:nowrap;min-height:44px;box-shadow:0 3px 0 #8a623ec4,0 6px 12px #3422115c,inset 0 0 0 1px #c09b5f;border:2px solid #fff7d8;border-radius:40px;padding:6px 17px;font:bold clamp(15px,2.7vmin,23px)/1.2 var(--hand)}
 .map-label.here{background:#395f49;color:#fff1c6}

@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#344b37">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="晚风谷">
-<title>晚风谷 · 等一树花开</title>
+<title>晚风谷 · 去看海吧</title>
 <link rel="icon" href="assets/icon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <script>
@@ -36,6 +36,35 @@ if(location.protocol.startsWith("http")){
 <link rel="stylesheet" href="valley.css">
 <link rel="stylesheet" href="fishing.css">
 <link rel="stylesheet" href="garden.css">
+<link rel="stylesheet" href="lake.css">
+<link rel="stylesheet" href="rare.css">
+<link rel="stylesheet" href="coast.css">
+<link rel="stylesheet" href="tide.css">
+<link rel="stylesheet" href="sailing.css">
+<link rel="stylesheet" href="hunting.css">
+<link rel="stylesheet" href="ranch.css">
+<link rel="stylesheet" href="terrace.css">
+<link rel="stylesheet" href="wheat.css">
+<link rel="stylesheet" href="workshop.css">
+<link rel="stylesheet" href="stargaze.css">
+<link rel="stylesheet" href="postcard.css">
+<link rel="stylesheet" href="reunion.css">
+<link rel="stylesheet" href="countryside.css">
+<link rel="stylesheet" href="trail.css">
+<link rel="stylesheet" href="yearbook.css">
+<link rel="stylesheet" href="homecoming.css">
+<link rel="stylesheet" href="caravan.css">
+<link rel="stylesheet" href="puzzle.css">
+<link rel="stylesheet" href="king-guide.css">
+<link rel="stylesheet" href="king-visit.css">
+<link rel="stylesheet" href="management.css">
+<link rel="stylesheet" href="works.css">
+<link rel="stylesheet" href="gear.css">
+<link rel="stylesheet" href="tiers.css">
+<link rel="stylesheet" href="hopes.css">
+<link rel="stylesheet" href="haul.css">
+<link rel="stylesheet" href="warehouse.css">
+<link rel="stylesheet" href="rush.css">
 <script>window.assetURL = path => path;</script>
 <script defer src="nature.js"></script>
 <script defer src="farm.js"></script>
@@ -49,16 +78,57 @@ if(location.protocol.startsWith("http")){
 <script defer src="world.js"></script>
 <script defer src="produce.js"></script>
 <script defer src="actors.js"></script>
+<script defer src="lake.js"></script>
+<script defer src="ranch.js"></script>
+<script defer src="terrace.js"></script>
+<script defer src="wheat.js"></script>
+<script defer src="workshop.js"></script>
+<script defer src="stargaze.js"></script>
+<script defer src="postcard.js"></script>
+<script defer src="reunion.js"></script>
+<script defer src="countryside.js"></script>
+<script defer src="visiting.js"></script>
+<script defer src="haul.js"></script>
+<script defer src="warehouse.js"></script>
+<script defer src="rush.js"></script>
+<script defer src="tiers.js"></script>
+<script defer src="works.js"></script>
+<script defer src="gear.js"></script>
+<script defer src="ledger.js"></script>
+<script defer src="hopes.js"></script>
+<script defer src="caravan.js"></script>
+<script defer src="puzzle.js"></script>
+<script defer src="crown.js"></script>
+<script defer src="charter.js"></script>
+<script defer src="requests.js"></script>
+<script defer src="trail.js"></script>
+<script defer src="yearbook.js"></script>
+<script defer src="homecoming.js"></script>
+<script defer src="rare.js"></script>
+<script defer src="coast.js"></script>
+<script defer src="tide.js"></script>
+<script defer src="sailing.js"></script>
+<script defer src="hunting.js"></script>
 <script defer src="scene.js"></script>
 <script defer src="angling-view.js"></script>
 <script defer src="panels.js"></script>
 <script defer src="garden-book.js"></script>
+<script defer src="lake-book.js"></script>
+<script defer src="ranch-book.js"></script>
+<script defer src="terrace-book.js"></script>
+<script defer src="wheat-book.js"></script>
+<script defer src="workshop-book.js"></script>
+<script defer src="warehouse-book.js"></script>
+<script defer src="tiers-book.js"></script>
+<script defer src="outlook.js"></script>
+<script defer src="king-guide.js"></script>
+<script defer src="king-visit.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
 <main id="game">
 <section id="title" aria-label="晚风谷">
- <span class="edition">等一树花开　·　1.2</span><div class="cover"></div><div class="flecks"></div>
+ <span class="edition">去看海吧　·　1.5</span><div class="cover"></div><div class="flecks"></div>
  <div class="intro">
   <svg class="crest" viewBox="0 0 250 58" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
   <path d="M4 42Q44 49 84 40Q117 29 149 44Q187 57 245 39M114 50Q153 26 197 39M54 45L73 38Q94 28 114 34"/>
@@ -91,8 +161,11 @@ if(location.protocol.startsWith("http")){
   <button class="round side leftSide" data-act="prev" aria-label="看看左边"><i data-i="back"></i></button>
   <button class="round side rightSide" data-act="next" aria-label="看看右边"><i data-i="arrow"></i></button>
   <button class="round vista" data-act="view" aria-label="静静看风景" title="静静看风景"><i data-i="view"></i></button>
+  <button id="rushQuick" data-act="rush" hidden><canvas data-item="basket"></canvas>赶集挑战</button>
   <button id="tip" data-act="tutorial"></button>
  </div>
+ <button id="meetQuick" data-act="meet" hidden>相聚</button>
+ <button class="round take-photo" data-act="photo" aria-label="制作明信片" hidden><canvas data-item="camera"></canvas></button>
  <button class="round back" data-act="leaveView" aria-label="退出观景" hidden><i data-i="back"></i></button>
 </section>
 <section id="fishing" aria-label="溪边钓鱼" hidden></section>

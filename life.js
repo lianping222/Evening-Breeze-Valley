@@ -15,10 +15,12 @@
     rolls:dish('翡翠菜卷',{cabbage:1,carrot:1},['汆烫菜叶','切胡萝卜丝','卷好上锅蒸'],'翠绿的菜叶透着光，一口一个，快得没来得及数。'),
     honeyMilk:dish('蜂蜜热牛奶',{honey:1,milk:1},['温一只杯子','热好牛奶','拌进一匙蜂蜜'],'双手捧着杯子，连指尖都暖起来了。'),
     pie:dish('乡间苹果派',{apple:2,flour:1},['揉好面团','苹果切成薄片','盖上格子酥皮烤香'],'等不及它凉，先在边上切了一小角。果汁顺着酥皮流了下来。'),
+    saltEgg:dish('咸鸭蛋拌饭',{duckEgg:1,maize:1},['剥开青壳','碾碎蛋黄','拌进甜玉米饭'],'一颗金黄的蛋黄渗出一点油，刚好拌匀这一碗。'),
+    duckTart:dish('牧场小蛋挞',{duckEgg:1,milk:1,flour:1},['揉好酥皮','调鸭蛋奶液','烤到表面焦黄'],'切开酥皮，蛋奶还在微微颤。给窗边的人留了一半。'),
     chowder:dish('番茄鲜鱼汤',{tomato:1,fish:1,mint:1},['切番茄','放入鲜鱼','点两片薄荷叶'],'酸甜的热汤里浮着一小片绿。是从水边带回来的那片。')
   };
   const dishIds=Object.keys(dishes);
-  const edible=F.fish.filter(k=>!['moonfish','sunfish','crayfish'].includes(k));
+  const edible=F.fish.filter(k=>!['moonfish','sunfish','crayfish','koi','sturgeon'].includes(k));
   // 不自动消耗特别的鱼。鱼类食谱要求玩家亲自选一尾。
   function ingredients(id,fish){
     if(!dishIds.includes(id))return [];
@@ -105,7 +107,7 @@
     ],
     otto:[
       '我小时候喜欢在桥上趴着，数水里倒着走的云。一数就是一个下午。',
-      '林子里有不少干树枝。捡上三份木料，就能去屋后搭个猪窝。',
+      '木料可以去山麓的采木场领。再带两根胡萝卜，到牧场看看怎么搭猪窝。',
       '小猪记得松树根底下的味道。等它住惯了，跟着它去找黑松露吧。',
       '今天把椅子挪到西边窗下。太阳一落山，木头就变得跟蜂蜜一样。'
     ],

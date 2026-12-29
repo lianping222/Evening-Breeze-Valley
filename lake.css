@@ -1,0 +1,76 @@
+/* 船屋旧纸条、手作样本与四张撕边船票。 */
+#panel.lake-page{width:min(620px,100%);overflow-wrap:anywhere}
+.lake-page p,.lake-caption,.lake-pick small{text-wrap:balance}
+#panel.lake-page h2{color:#2f514e}
+.lake-page .primary{background:linear-gradient(#427365,#295450);border-color:#235042;box-shadow:inset 0 0 0 2px #e5e3a835,0 3px 0 #23443e,0 6px 12px #52320b26}
+.lake-cover{display:flex;align-items:center;min-height:108px;gap:15px;padding:7px 18px;text-align:left;color:#fff8df;border-radius:16px;border:1px solid #997448;box-shadow:inset 0 0 0 2px #fff4c21f;background:linear-gradient(100deg,#132b3cf2 2%,#153944df 40%,#274b518f 68%,#6b614b0f),var(--shore) center 47%/cover,#254b52}
+.lake-cover>canvas,.lake-cover>svg{width:79px;height:79px;filter:drop-shadow(0 3px 3px #1125378c)}
+.lake-cover>svg{padding:15px;color:#ffd985}
+.lake-cover b{font:700 22px/1.36 var(--hand);letter-spacing:1px;display:block}
+.lake-cover small{font-size:13px;display:block;margin-top:4px;text-shadow:0 1px 3px #142b35}
+.lake-request{display:flex;align-items:center;gap:12px;text-align:left;margin:8px 0 10px;padding:0 10px}
+.lake-request canvas{width:52px;height:92px;object-fit:contain}
+#panel .lake-request p{font:17px/1.6 var(--hand);color:#5a4331;margin:5px 0}
+.lake-choose,.lake-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.lake-page .lake-pick{display:flex;align-items:center;flex-direction:column;justify-content:flex-start;gap:2px;min-height:93px;padding:8px 6px;border-radius:15px;border:1px solid #d6bb90;background:linear-gradient(#fffbed,#ffefcd);box-shadow:0 2px 0 #c7a56669;font:700 16px/1.45 var(--hand)}
+.lake-pick canvas,.lake-pick svg{width:43px;height:43px;color:#ac6736}
+.lake-pick span{max-width:100%}
+.lake-pick small,.lake-caption{display:block;font:400 12px/1.5 "PingFang SC","Microsoft YaHei",sans-serif;color:#765b42}
+.lake-pick small{margin-top:2px}
+.lake-caption{font-size:13px}
+.lake-page .lake-pick.chosen{border-color:#588a77;color:#285942;background:linear-gradient(#edf5d6,#e2edc9);box-shadow:inset 0 0 0 1px #6da7884f,0 2px 0 #5676564a}
+.lake-pick.chosen small{color:#3e614c}
+.lake-links{grid-template-columns:repeat(2,minmax(0,1fr));margin:18px 0 0;padding-top:12px;border-top:1px dashed #b585535c}
+.lake-links .lake-pick{min-height:63px;gap:10px;padding:7px 13px;text-align:left;flex-direction:row}
+.lake-links .lake-pick svg{padding:4px}
+.lake-links .lake-pick svg,.lake-links .lake-pick canvas{flex-shrink:0}
+.lake-clue{margin:16px auto}
+.lake-clue .lake-pick{min-height:112px;justify-content:center;gap:5px}
+.lake-clue .lake-pick svg,.lake-clue .lake-pick canvas{width:80px;max-width:95%;height:70px;filter:drop-shadow(0 3px 2px #945c2c30)}
+.lake-sample.part-2 .lake-pick,.lake-sample.part-2 .lake-pick.chosen{color:#ffebbe;background:linear-gradient(#214453,#172f39);border-color:#6a6653}
+.lake-sample .lake-pick.chosen,.lake-sample.part-2 .lake-pick.chosen{box-shadow:inset 0 0 0 3px #e2a548,0 2px 4px #905c3442}
+.lake-looks{border:0;padding:0;margin:12px auto}
+.lake-looks .lake-pick svg{width:61px}
+.lake-page .lake-note{margin:14px auto}
+.lake-page .lake-tickets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px auto}
+.lake-slip{display:grid;align-content:center;min-height:102px;gap:6px;color:#fff9e7;border-radius:8px;background:radial-gradient(circle at left center,#fff5de 5px,transparent 5.6px),radial-gradient(circle at right center,#fff5de 5px,transparent 5.6px),var(--slip);box-shadow:inset 0 0 0 4px var(--slip),inset 0 0 0 5px #f4e4bf80}
+.lake-slip b{font:700 26px/1.35 var(--hand)}
+.lake-slip small{display:block;font-size:12px;padding-top:6px;border-top:1px dashed #f1dcaa94}
+.lake-slip:disabled{opacity:1;color:#82643a;--slip:#ecd8b3}
+.slip-0{--slip:#376a68}.slip-1{--slip:#99512b}.slip-2{--slip:#465e79}.slip-3{--slip:#7b4b5a}
+.lake-route{position:relative;display:grid;grid-template-columns:repeat(4,1fr);align-items:center;justify-items:center;border:5px solid #e8cb89;border-radius:10px;overflow:hidden;background:linear-gradient(165deg,#23405b,#356b6b);aspect-ratio:4}
+.lake-route svg{position:absolute;inset:0;width:100%;height:100%}
+.lake-route canvas{z-index:1;width:55%;filter:drop-shadow(0 3px 3px #19222759)}
+.lake-route canvas:nth-of-type(2){align-self:end}
+.lake-route canvas:nth-of-type(3){align-self:start}
+@media(max-width:530px){
+ .lake-cover{min-height:94px;gap:8px;padding:8px}.lake-cover>canvas,.lake-cover>svg{width:60px;height:60px}.lake-cover b{font-size:20px}.lake-cover small{font-size:12px}
+ .lake-request{gap:8px;padding:0 3px}.lake-request canvas{width:42px;height:78px}
+ #panel .lake-request p{font-size:16px}
+ .lake-choose,.lake-links,.lake-page .lake-tickets{gap:5px}
+ .lake-page .lake-pick{font-size:15px;padding:7px 4px;line-height:1.32}
+ .lake-choose .lake-pick small{font-size:11px}
+ .lake-links .lake-pick{gap:5px}.lake-links .lake-pick canvas,.lake-links .lake-pick svg{width:32px;height:32px}
+ .lake-looks .lake-pick svg{width:40px}
+ .lake-clue .lake-pick canvas,.lake-clue .lake-pick svg{height:58px;width:69px}
+ .lake-page .lake-note{padding:8px 13px}
+}
+@media(max-width:365px){
+ .lake-page .lake-pick{font-size:14px}
+ .lake-links .lake-pick{flex-direction:column;text-align:center;gap:1px}
+ .lake-sample .lake-pick{font-size:13px}
+ .lake-choose:not(.lake-clue){grid-template-columns:1fr}
+ .lake-choose:not(.lake-clue) .lake-pick{flex-direction:row;gap:10px;text-align:left;min-height:57px;padding:5px 12px}
+}
+@media(max-height:530px) and (orientation:landscape){
+ .lake-cover{min-height:63px;padding:5px 13px}.lake-cover>canvas,.lake-cover>svg{width:51px;height:51px}
+ .lake-cover b{font-size:18px}.lake-cover small{margin-top:1px;font-size:12px}
+ .lake-request{margin:4px 0;gap:8px}.lake-request canvas{width:34px;height:64px}
+ #panel .lake-request p{font-size:16px;line-height:1.4}
+ .lake-choose,.lake-links{margin:6px auto}
+ .lake-links{padding-top:7px}.lake-pick canvas,.lake-pick svg{width:35px;height:35px}
+ .lake-page .lake-pick{min-height:53px;padding:4px;font-size:15px}
+ .lake-clue .lake-pick canvas,.lake-clue .lake-pick svg{height:55px}
+ .lake-page .lake-note{margin:8px auto;padding:7px 15px}
+ .lake-page .lake-tickets{margin:7px auto}.lake-slip{min-height:75px;gap:2px}
+}

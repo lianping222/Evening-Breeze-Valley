@@ -44,15 +44,16 @@
     return false;
   }
   function basket(s){
-    const ids=F.ids.filter(id=>F.available(s,id)>0);
+    const pack=window.Haul?.list(s),n=id=>pack?pack[id]:F.available(s,id);
+    const ids=F.ids.filter(id=>n(id)>0);
     const goods=[];
     if(s.seedParcel&&F.crops.some(id=>s.seeds[id]>0))goods.push('seedBag');
     if(ids.includes('wood'))goods.push('wood');
     const other=ids.filter(id=>id!=='wood');
-    other.sort((a,b)=>F.available(s,b)-F.available(s,a));
+    other.sort((a,b)=>n(b)-n(a));
     for(const id of other)goods.push(id);
     if(!goods.length)return goods;
-    const count=ids.reduce((n,k)=>n+F.available(s,k),0)+Number(goods[0]==='seedBag');
+    const count=ids.reduce((sum,k)=>sum+n(k),0)+Number(goods[0]==='seedBag');
     return Array.from({length:Math.min(3,count)},(_,i)=>goods[i%goods.length]);
   }
   // 心情围绕平常值 60 缓和变化。小动作每天只算一次，无打卡或饥饿惩罚。

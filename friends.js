@@ -10,7 +10,16 @@
   const waiting=s=>F.friends.find(k=>s.visits[k]&&s.day>=s.visits[k]&&s.guest!==k);
   const visitor=s=>!window.Garden?.party(s)&&s.minute>=360&&s.minute<720?
     F.friends.find(k=>s.visits[k]&&s.day>=s.visits[k]&&s.guest!==k&&!(k==='angler'&&together(s)))||'':'';
-  const festival=s=>s.festivalDay===s.day&&s.minute>=1130;
+  const bridgeTime=s=>s.minute>=1185||s.minute<300;
+  const festival=s=>!!s.festivalDay&&bridgeTime(s)&&
+    (s.festivalDay===s.day||s.minute<300&&s.festivalDay===s.day-1);
+  // 午夜后还可以接着看灯。只在真实经过清晨五点时散场，离线跨过几天也一样。
+  function closeAtDawn(s,minutes){
+    const since=s.minute>=300?s.minute-300:s.minute+1140;
+    if(minutes<=since)return;
+    if(s.lake?.host)s.lake.host=0;
+    if(s.festivalDay===s.day||s.minute<300&&s.festivalDay===s.day-1)s.festivalDay=0;
+  }
   const together=s=>!window.Garden?.party(s)&&s.outing===s.day&&s.minute>=300&&s.minute<720;
   const visitText={
     vera:'刚出炉的小点心。这一篮是给你的，留两块趁热吃。做点心剩下的面粉和蜂蜜也一起带来了。',
@@ -36,6 +45,9 @@
   function invite(s,id){
     if(!F.friends.includes(id)||s.guest||s.bonds[id]<2||festival(s))return false;
     if(s.garden.host)s.garden.host=0;
+    if(s.lake.host)s.lake.host=0;
+    if(s.ranch.host)s.ranch.host=0;
+    if(s.crown?.feast)s.crown.feast=0;
     s.guest=id;
     F.note(s,'和'+F.friend(s,id)+'说好，下一顿来家里吃。');
     return true;
@@ -61,6 +73,13 @@
     F.note(s,'约了老乔，明天上午在白桦钓台见。');return true;
   }
   function schedule(s){
+    if(s.crown?.feast===s.day)return s.place==='throne'?F.friends.map((id,i)=>({
+      id,kind:kind(s,id),x:[432,625,982,1168][i],y:[669,606,606,669][i],dir:i<2?1:-1,party:true
+    })):[];
+    const shore=window.Lake?.party(s),feast=window.Ranch?.party(s);
+    if(shore||feast)return F.friends.map((id,i)=>({
+      id,kind:kind(s,id),x:[507,644,946,1090][i],y:(shore?[651,624,623,651]:[568,545,545,568])[i],dir:i<2?1:-1,party:true
+    }));
     if(festival(s))return s.place==='brook'?F.friends.map((id,i)=>({
       id,kind:kind(s,id),x:[604,778,944,1327][i],y:[634,676,601,612][i],dir:i<3?1:-1,party:true
     })):[];
@@ -77,6 +96,7 @@
     return a;
   }
   function where(s,id){
+    if(window.Lake?.party(s)||window.Ranch?.party(s)||window.Crown?.party(s))return s.place;
     for(const place of F.places){
       if(schedule({...s,place}).some(o=>o.id===id))return place;
     }
@@ -84,6 +104,13 @@
   }
   function speak(s,id){
     const basic=L.chat(s,id);
+    if(window.Lake?.party(s))return window.Lake.speak(s,id);
+    if(window.Ranch?.party(s)||window.Crown?.party(s))return ({
+      vera:'我在窗边留了块面包，早上第一缕阳光会替你把它烤暖。',
+      otto:'从前这儿就几根木桩。今天连塔尖都够得着云了。',
+      neighbor:'站在钟楼上，你猜我先看到了什么？是你家门口那几畦地。',
+      angler:'这么远还能看见湖上的船。下一回，我带一船人来。'
+    })[id];
     if(festival(s))return ({
       vera:'派刚切开，灯就亮了。你看看大家的脸，都照成了杏子色。',
       otto:'你送来的木料，我一段都没浪费。以后每回过桥，都要记得抬头看一眼。',
@@ -103,6 +130,7 @@
     return basic;
   }
   const ready=s=>s.flags.includes('timber')&&s.recipes.includes('pie')&&s.fishBest.sunfish>0;
+  const canLight=s=>s.place==='brook'&&ready(s)&&bridgeTime(s)&&!festival(s)&&!s.guest;
   const lit=s=>s.flags.includes('bridgeLights');
   function timber(s){
     if(s.flags.includes('timber')||F.available(s,'wood')<5||s.place!=='village')return false;
@@ -111,11 +139,9 @@
     return true;
   }
   function lightBridge(s){
-    if(s.place!=='brook'||!ready(s)||festival(s))return false;
+    if(!canLight(s))return false;
     const first=F.addOnce(s.flags,'bridgeLights');
-    if(s.minute>=1390)F.newDay(s);
-    if(s.minute<1185)F.advance(s,1185-s.minute);
-    s.festivalDay=s.day;s.guest='';
+    s.festivalDay=s.day;
     if(first){
       for(const id of F.friends)s.bonds[id]+=2;
       F.record(s,'lanternNight','和朋友们一起点亮了溪桥。从这天起，回家的路上一直有灯。');
@@ -124,5 +150,5 @@
     return true;
   }
   window.Friends={kind,status,waiting,visitor,visitGifts,gift,trade,invite,dinner,arrange,
-    schedule,where,speak,together,festival,ready,lit,timber,lightBridge};
+    schedule,where,speak,together,festival,bridgeTime,canLight,closeAtDawn,ready,lit,timber,lightBridge};
 })();

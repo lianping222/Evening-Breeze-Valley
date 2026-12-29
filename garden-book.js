@@ -3,7 +3,7 @@
   'use strict';
   const F=window.Farm,G=window.Garden,S=window.Scene;
   function create(ui,state,actions){
-    const {$,btn,item,html,controls,show,close,flash,sync,travel,row,view,rest,waitUntil}=ui;
+    const {$,btn,item,html,controls,show,close,flash,sync,travel,row,view,rest}=ui;
     const p=x=>'<p>'+x+'</p>';
     const back=()=>btn('garden','回到花园手记','sub');
     const field=(label,k,placeholder,max)=>'<label class="garden-field">'+label+'<input id="'+k+'" type="text" placeholder="'+placeholder+'" maxlength="'+max+'" autocomplete="off"></label>';
@@ -11,13 +11,14 @@
     const scenic=(s,id,heading,caption)=>'<div class="garden-card season-'+F.season(s.day)+'">'+item(id)+
       '<div><b>'+heading+'</b><small>'+caption+'</small></div></div>';
     const date=d=>F.seasonName(d)+' · 第 '+d+' 天';
-    const lightsLabel=()=>F.night(state())>.55?'去看树下的灯':'等到 20:45 看灯';
+    const lightsLabel=()=>F.night(state())>.55?'去看树下的灯':'去树下走走';
+    const lightsTime=s=>F.night(s)>.55?'':p('谷里 19:30 左右，树下就能看见灯光。离那时还有'+F.realTime(F.until(s,1170))+'。');
     function excuse(s){
       const visitor=Friends.visitor(s);
-      if(Friends.festival(s))return p('朋友们已经去溪桥看灯了。明天再约吧。')+controls(btn('travel','去看灯','soft','brook'));
+      if(Friends.festival(s))return p('朋友们在溪桥看灯，清晨五点散场。')+controls(btn('travel','去看灯','soft','brook'));
       if(s.guest)return p(F.friend(s,s.guest)+'还在家里等你吃饭。')+controls(btn('cook','回家开饭'));
-      if(visitor)return p(F.friend(s,visitor)+'正在小院等你收礼。')+controls(btn('travel','去院门口','soft','yard'),btn('waitUntil','等到中午','soft',720));
-      if(Friends.together(s))return p('上午约了老乔钓鱼。')+controls(btn('travel','去溪桥','soft','brook'),btn('waitUntil','等到中午','soft',720));
+      if(visitor)return p(F.friend(s,visitor)+'正在小院等你收礼。')+controls(btn('travel','去院门口','soft','yard'));
+      if(Friends.together(s))return p('上午约了老乔钓鱼。离中午还有'+F.realTime(F.until(s,720))+'。')+controls(btn('travel','去溪桥','soft','brook'));
       return '';
     }
     const ribbon={sun:'麦穗黄',rose:'晚霞红',sky:'溪水蓝'};
@@ -39,28 +40,28 @@
         cta.push(main(near?'plantTree':'toGarden',near?'给花园取个名字':'跟着'+html(s.dog)+'去看看'));
       }else{
         head=html(g.name);caption=d?'第 '+g.planted+' 天种下 · 已过 '+d+' 天':'今天刚种下';
-        if(!g.first&&d>=12){
+        if(!g.first&&d>=G.flowerAge){
           word='枝头挤满了花苞，碰一碰最低的那枝。第一场花一直等着你。';
           cta.push(main('flowerDay','去看第一场花'));
         }else if(!g.opened&&d>=G.year){
           word='石墙上多了一枚爪印。那封一年前的信，还好好地躺在石缝里。';
           cta.push(main('readYear','取出那封信'));
-        }else if(!g.fruit&&d>=24){
+        }else if(!g.fruit&&d>=G.fruitAge){
           word='枝头有两颗熟苹果。小一点的那颗挨着大一点的，太阳把它们晒得暖暖的。';
           cta.push(main('appleDay','去摘第一对苹果'));
         }else if(!g.ribbon&&d>=3){
           word='新枝已经高过'+html(s.dog)+'的耳朵。邻居捎来了三条旧布，想请你替风挑个颜色。';
           cta.push(main('ribbon','去系一条布带'));
-        }else if(d<12){
+        }else if(d<G.flowerAge){
           word=(d<3?'今天的树苗，刚好够'+html(s.dog)+'凑近闻一闻。':'站在树下，能听见布条在叶子间轻轻地响。')+
-            '再过 '+(12-d)+' 天就能看花。忙自己的事，树会自己长。';
+            '再过 '+(G.flowerAge-d)+' 个清晨就能看花。忙自己的事，树会自己长。';
         }else{
-          word=d<24?'再过 '+(24-d)+' 天能摘到第一对苹果。':d<G.year?'再过 '+(G.year-d)+' 天，就能读到种树那天留给自己的信。':'又是一年。'+html(s.dog)+'已经记住了这条路，一到门口，就回头等你。';
+          word=d<G.fruitAge?'再过 '+(G.fruitAge-d)+' 个清晨能摘到第一对苹果。':d<G.year?'再过 '+(G.year-d)+' 个清晨，就能读到种树那天留给自己的信。':'又是一年。'+html(s.dog)+'已经记住了这条路，一到门口，就回头等你。';
         }
-        if(g.first&&d>=24&&g.lastApple!==s.day&&(g.fruit||!cta.length))cta.push(main('appleDay','摘苹果'));
+        if(g.first&&d>=G.fruitAge&&g.lastApple!==s.day&&(g.fruit||!cta.length))cta.push(main('appleDay','摘苹果'));
         if(d>=G.year&&!g.opened&&!g.first)cta.push(btn('readYear','取出那封信'));
         if(!near)cta.push(btn('travel','去花园','soft','garden'));
-        if(d>=12&&g.first)cta.push(btn('flowerDay','再看花开'));
+        if(d>=G.flowerAge&&g.first)cta.push(btn('flowerDay','再看花开'));
       }
       if(near)cta.push(btn('close','随便走走'));
       if(G.party(s))cta.push(btn('tea','送朋友们回家','soft','end'));
@@ -75,7 +76,7 @@
       show('plantTree','门背后的刻痕',p('奥托说，小时候他们每年都在门上量一次身高。你也可以留下一封信，等谷里过完一年，再回来拆开。')+
         field('给这座花园起个名字','gardenName','晚风花园',10)+
         field('给一年后的自己留一句话','myLetter','一年后的我，还记得今天把树种在这里的心情吗？',60)+
-        p('都可以留空。信会随存档保存。山谷里的一年是 48 天。')+controls(back(),btn('sowTree','种下苹果树','primary')));
+        p('都可以留空。信会随存档保存。山谷里一年有 '+G.year+' 天，树会陪你走过四季。')+controls(back(),btn('sowTree','种下苹果树','primary')));
     }
     function sowTree(){
       const s=state();
@@ -90,8 +91,8 @@
       show('treeBook','树的年轮',p('门背后，最高的一道刻痕旁写着奥托的名字。'+(g.opened?'下边多了你的名字和一枚小小的爪印。':'他承认当时踮了脚。'))+
         page('sapling','一 · 把信藏好',g.planted?date(g.planted)+'，和'+html(s.dog)+'种下第一棵树。':'带上金毛，去找门边的树苗。',g.planted?'':btn('toGarden','去花园'))+
         page('youngTree','二 · 风的颜色',g.ribbon?'枝头系着'+ribbon[g.ribbon]+'的布条。':'种下 3 天后能系上布条。',d>=3?btn('ribbon',g.ribbon?'换颜色':'去系上'):'')+
-        page('blossom','三 · 满树花',g.first?date(g.first)+'，第一片花瓣落下来。':'树龄满 12 天时，第一场花等你亲手唤醒。',d>=12?btn('flowerDay','看花'):'')+
-        page('redTree','四 · 第一对苹果',g.fruit?date(g.fruit)+'，苹果红了。':'看过花，满 24 天后每天都能摘两颗。',g.first&&d>=24&&g.lastApple!==s.day?btn('appleDay','去摘'):'')+
+        page('blossom','三 · 满树花',g.first?date(g.first)+'，第一片花瓣落下来。':'树龄满 '+G.flowerAge+' 天时，碰一碰枝头的花苞。',d>=G.flowerAge?btn('flowerDay','看花'):'')+
+        page('redTree','四 · 第一对苹果',g.fruit?date(g.fruit)+'，苹果红了。':'看过花、树龄满 '+G.fruitAge+' 天后，每天都能摘两颗。',g.first&&d>=G.fruitAge&&g.lastApple!==s.day?btn('appleDay','去摘'):'')+
         page('mail','五 · 一年后的我',g.opened?date(g.opened)+'，读到了旧日的字迹。':g.planted?'到第 '+(g.planted+G.year)+' 天就能拆信。':'种树时留下自己的话。',d>=G.year?btn('readYear',g.opened?'重读':'拆信'):'')+
         p(disabled)+controls(g.planted?btn('newSign','重写园名'):'',back()),'wide-page');
     }
@@ -126,7 +127,7 @@
       show('yearLetter','写给一年后的我','<div class="letter-paper garden-letter">'+p(html(g.letter))+
         '<address>'+date(g.planted)+'　'+html(s.name)+'</address></div>'+
         p('第 '+g.opened+' 天拆开信。'+html(s.dog)+'抬起前爪，你把一枚爪印留在名字旁边。入夜以后，树上会亮起一串星星灯。')+
-        controls(btn('treeLights',lightsLabel(),'primary'),back()));
+        lightsTime(s)+controls(btn('treeLights',lightsLabel(),'primary'),back()));
     }
     function wishes(){
       const s=state(),g=s.garden;
@@ -190,7 +191,7 @@
       };
       show('gardenItem',a.gift,scenic(s,id,a.title,slot<0?'收在木箱里':G.slotNames[slot])+p(a.use+(g.pages[id]>1?a.extra:''))+
         (slot<0?'':s.place!=='garden'?controls(btn('visitGift','去花园看看','primary',id)):controls(acts[id]()))+
-        (id==='feast'&&!G.party(s)?excuse(s):'')+
+        (id==='feast'&&!G.party(s)?excuse(s):'')+(id==='lamppost'?lightsTime(s):'')+
         controls(btn('moveGift',slot<0?'摆出来':'换个位置','soft',id),btn('layout','其他布置','soft'),back()));
     }
     function wild(){
@@ -202,15 +203,18 @@
           (seen.includes(id)?controls(btn('observe','静静看看','soft',id),!days[season]?btn('sketch','画下来','primary',id):''):'');
       }).join('');
       const words=G.party(s)?'朋友们还在树下喝茶，等散席后再来。':s.garden.pages.easel>=2?'清晨五点到晚上八点半，它们结伴来吃草。':'清晨五点到下午四点一刻找野兔，再往后到晚上八点半找小鹿。';
-      show('wild','草叶后的耳朵',p(words)+visitors+
+      const next=s.minute<300||s.minute>=1230?300:s.garden.pages.easel<2&&s.minute<975?975:0;
+      const notice=near&&!G.party(s)&&next?p((next===300?'清晨五点，草丛里又会有动静。':'小鹿在 16:15 左右过来。')+'离那时还有'+F.realTime(F.until(s,next))+'。'):'';
+      show('wild','草叶后的耳朵',p(words)+visitors+notice+
         controls(!near?btn('visitWild','去山坡花园','primary'):G.party(s)?btn('tea','送朋友们回家','soft','end'):
-          s.minute<300?btn('deerTime','等到 05:00','soft','dawn'):s.minute<975?btn('deerTime','等到傍晚'):s.minute>=1230?btn('bed','明早再来'):'',btn('wish','画架的心愿','soft','easel'),back()),'wide-page');
+          btn('wild','看看谁来了'),btn('wish','画架的心愿','soft','easel'),back()),'wide-page');
     }
     function sketchPage(id,i){
       const s=state(),day=s.garden[id]?.[i];if(!G.wild.includes(id)||!day)return;
       const words=id==='hare'?['耳尖被草穗搔了一下。它摇摇头，又把鼻子埋回草里。','一片落叶跟了它一路。它停下来，叶子也停了。','两排脚印拐进雪地里。回来时，多了一排梅花印。','草地好像动了一下。原来有只野兔探出头来。']:
         ['小鹿喝完水，鼻尖还挂着一粒亮晶晶的水珠。','一颗橡果落下来，树林里有两只耳朵同时转向了我。','它在雪地里站了一会儿。呼出来的白气比雪还轻。','刚冒芽的嫩叶只剩半片。那双眼睛正从树后看着我。'];
-      show('sketchPage',date(day),'<div class="wild-paint season-'+i+'">'+item(id+(i%2?'Nibble':''))+'</div>'+p(words[i])+controls(btn('wild','翻翻其他画'),btn('wish','画架的心愿','primary','easel')));
+      const title=F.season(day)===i?date(day):['夏','秋','冬','春'][i]+' · 第 '+day+' 天';
+      show('sketchPage',title,'<div class="wild-paint season-'+i+'">'+item(id+(i%2?'Nibble':''))+'</div>'+p(words[i])+controls(btn('wild','翻翻其他画'),btn('wish','画架的心愿','primary','easel')));
     }
     return {garden,plantTree,sowTree,treeBook,wishes,wish,layout,gardenItem,wild,bloom,
       toGarden(){here(garden)},ribbon(){here(ribbonPage)},flowerDay(){here(flowerDay)},appleDay(){here(appleDay)},readYear(){here(readYear)},
@@ -228,7 +232,6 @@
       treePick(id){if(G.apple(state(),id==='share')){close();sync();S.lookAt(785);Nature.play('harvest');flash(id==='share'?'分了一颗，还有一颗带回家。':'两颗苹果放进了背篓。')}},
       treeLights(){here(()=>{
         const s=state();
-        if(F.night(s)<=.55&&s.minute<1245)waitUntil(1245);
         const i=s.garden.layout.indexOf('lamppost');
         S.lookAt(!s.garden.opened&&i>=0?G.slots[i][0]:795);view();
       })},
@@ -264,7 +267,7 @@
       },
       sketch(id){if(G.sketch(state(),id)){Nature.play('seed');sync();sketchPage(id,F.season(state().day))}},
       sketchPage(key){const [id,i]=key.split('-');sketchPage(id,+i)},
-      visitWild(){here(wild)},deerTime(when){waitUntil(when==='dawn'?300:1050);wild()},
+      visitWild(){here(wild)},
       observe(id){if(G.visitors(state()).includes(id)){view();S.lookAt(id==='hare'?617:1004)}}
     };
   }

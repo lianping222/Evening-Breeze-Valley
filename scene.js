@@ -6,7 +6,7 @@ const F=window.Farm,W=window.Valley,H=window.Hearth;
 const {clamp,glow,oval}=Air,{plots}=W, pi=Math.PI,rnd=Math.random;
 const ready=Air.prepare({day:1,place:'cottage'}).then(ok=>{if(!ok)throw Error('未找到小屋画面')});
 let zen=false,focus=null,lastPortrait=false,s,t=0,zoom=1,camX=800,camY=450,view=[0,0,1600,900],
-  lock=0,walking=false,dir=1,target=null,dog,flock,pigRest=0,pigMeal='',pigFeast=0,fx=[],ball=null,people=[],gatherables=[],key='',bench=false,tableGuest='',sweep=false;
+  lock=0,walking=false,dir=1,target=null,dog,fx=[],ball=null,people=[],gatherables=[],key='',bench=false,tableGuest='',sweep=false;
 let prints=[],foot=[null,null];
 let goods=[], bagKey='',unread=false,signs=[],labels=[],post=document.getElementById('signs'),lastBounds='';
 let seed=17;
@@ -86,8 +86,7 @@ function move(a,x,y,speed,dt){
 }
 
 function setState(state,from=''){
-  s=state;zen=false;t=0;lock=0;walking=false;target=null;dir=s.x>1000?-1:1;fx=[];ball=null;
-  flock=s.place==='yard'?new W.Flock(s):null;pigRest=F.roosting(s)?1:0;pigMeal=s.granary.pigMeal;pigFeast=0;
+  Countryside.reset();s=state;zen=false;t=0;lock=0;walking=false;target=null;dir=s.x>1000?-1:1;fx=[];ball=null;
   bench=false;tableGuest='';sweep=false;lanternAt=-50;bloomAt=-60;prints=[];foot=[null,null];key='';people=[];bagKey='';focus=null;
   [s.x,s.y]=W.ground(s,s.x,s.y);
   const indoors=s.place==='cottage',greet=from==='cottage'&&s.place==='yard';
@@ -194,8 +193,8 @@ function dogSpot(x,y){
   const free=(a,b)=>{
     if(Math.hypot(a-s.x,b-s.y)<77)return false;
     if(s.place==='meadow'&&b>585&&(s.pasture.cow&&Math.abs(a-1120)<170||s.pasture.sheep&&Math.abs(a-1340)<151))return false;
-    if(flock?.birds.some(o=>o.alpha&&Math.abs(o.x-a)<105&&b-o.y<110&&b>o.y-39))return false;
     if(people.some(p=>Math.abs(p.x-a)<92&&b-p.y<170&&b-p.y>-32))return false;
+    if(s.place==='ranch'&&!Countryside.street&&Math.abs(a-800)<50&&b<520)return false;
     if(s.place==='garden'&&Garden.visitors(s).some(id=>Math.abs(a-wildPose(id).x)<135&&Math.abs(b-wildPose(id).y)<118))return false;
     for(let i=start;i<end;i++){
       const [px,py]=plots[i];
@@ -354,18 +353,7 @@ function update(dt,keys){
   if((walking||keys.x||keys.y)&&(zoom>1||view[2]<1350)){
     focus=null;camX+=(s.x-camX)*Math.min(1,dt*4.9);camY+=(s.y-72-camY)*Math.min(1,dt*3.5);
   }
-  dogUpdate(dt);flock?.update(s,dt);
-  if(s.place==='meadow'){
-    pigRest=clamp(pigRest+dt*(F.roosting(s)?.56:-.56));
-    if(pigMeal!==s.granary.pigMeal){
-      pigMeal=s.granary.pigMeal;
-      if(pigMeal&&!F.roosting(s)){
-        pigFeast=5;
-        text(1203,467,'♥','#ff9388',31,1.05);
-      }
-    }
-    pigFeast=F.roosting(s)?0:Math.max(0,pigFeast-dt);
-  }
+  dogUpdate(dt);
   if(F.season(s.day)===2&&s.place!=='cottage'){
     if(walking)leavePrint(s,0);
     if(dog.mode==='walk')leavePrint(dog,1);
@@ -429,7 +417,7 @@ function renderActor(kind,a,mode,h,tm,carry=null){
 }
 function distant(){
   const season=F.season(s.day),station=s.place;
-  if(station==='cottage')return;
+  if(station==='cottage'||station==='throne')return;
   if(station!=='wood'){
     for(const [a,b,c,d] of wind){
       const x=((a*1880+t*(3+5*d))%1880)-115,y=18+b*52;
@@ -447,15 +435,20 @@ function distant(){
     g.save();g.translate(734,266);g.transform(1,.105,0,1,0,0);
     Air.water(g,s,t,0,0,567,16,61);g.restore();
   }
+  if(station==='coast'){Coast.surf(s,g,t);return}
+  if(station==='yard'&&Tide.chime(s))Coast.chime(g,t);
+  if(station==='lake')Countryside.water(s,g,t,bench);
   if(station==='brook'){
     Air.water(g,s,t,412,389,650,138,92);
     Air.water(g,s,t,103,350,269,76,23);
     for(let i=0;i<4;i++){const k=(t*.48+i*.26)%1;Air.ring(g,470+126*i,437+23*Math.sin(3*i),k*45,(1-k)*.42)}
   }
+  if(station==='works')Air.water(g,s,t,25,363,1515,32,160);
   if(station==='wood')Air.water(g,s,t,227,443,194,42,37);
   if(season!==2&&station!=='village'){
     for(const [a,b,c,d] of grass){
       const x=a*1600,y=425+b*465;
+      if(station==='lake'&&y<584)continue;
       if(station==='brook'&&(y<590||Math.abs(x-(1416-(y-559)*2.15))<100))continue;
       if(station==='wood'&&(y<533||x>1150&&y<679||x<350&&y<650))continue;
       if(station==='yard'&&((x<390&&y<520)||(x>1360&&y<458)||Math.abs(x-(80+Math.abs(y-668)*1.57))<65))continue;
@@ -638,45 +631,11 @@ function farmProps(list){
     }]);
   }
   if(s.place==='meadow'){
-    if(!s.sty){
-      list.push([552,()=>{
-        Produce.draw(g,'sign',3,1186,547,93,127);
-        Produce.draw(g,'wood',3,1132,560,83,79);
-        Produce.draw(g,'axe',3,1230,575,79,74);
-      }]);
-    }else{
-      list.push([500,()=>{shade(1180,489,141,31);Actors.building(g,'sty',1183,510,254)}]);
-      if(s.pig&&pigRest<1)list.push([570,()=>{
-        const reach=clamp(Math.min(pigFeast,5-pigFeast)*1.16),q=Math.sin(t*.63);
-        const mode=reach===1?'work':pigRest||reach||Math.abs(q)<.84?'walk':s.dug?'idle':'work';
-        const x=1173+q*73*(1-reach)-reach*6,y=553+8*q*(1-reach)-reach*28;
-        const dir=pigRest?(F.roosting(s)?1:-1)*(x<1221?1:-1):reach>.5||Math.cos(t*.63)>0?1:-1;
-        g.save();g.globalAlpha=clamp((1-pigRest)*3);
-        renderActor('pig',{x:x+(1221-x)*pigRest,y:y+(490-y)*pigRest,dir},mode,(68+s.pig*10)*(1-pigRest*.28),t*.7);
-        g.restore();
-      }]);
-      if(pigFeast)list.push([574,()=>{
-        const bites=Math.min(1,Math.ceil(pigFeast)/4),x=1167+(68+s.pig*10)*.68;
-        g.save();g.globalAlpha=clamp(pigFeast*2);
-        if(pigMeal==='grain'){
-          for(let j=0;j<Math.ceil(24*bites);j++)oval(g,x+8+Math.sin(j*9)*20,520+Math.cos(j*8)*4,4,2.5,j%2?'#ffdb77':'#d8913f',j);
-        }else{
-          shade(x+9,523,21*bites,5);
-          g.translate(x+10,518);g.rotate(.58);
-          Produce.draw(g,pigMeal,3,0,0,52*bites,49*bites,true);
-        }
-        g.restore();
-      }]);
-      if(s.granary.found)list.push([565,()=>Produce.draw(g,'mushroom',3,1068,562,68,56)]);
-      list.push([626,()=>{
-        Actors.building(g,'fence',1196,626,339);
-        const snack=pigFeast?'':s.granary.pig[0];
-        if(snack==='grain'){
-          for(let j=0;j<23;j++)oval(g,1263+Math.sin(j*9)*46,595+Math.cos(j*8)*4,4,2.5,j%2?'#ffdb77':'#d8913f',j);
-        }else if(snack)Produce.draw(g,snack,3,1265,598,51,52);
-      }]);
-    }
-    for(let i=6+s.cleared;i<10;i++){
+    list.push([486,()=>{shade(1184,482,112,17);Produce.draw(g,'wagon',3,1184,484,209,147)}]);
+  }
+  if(F.fieldCost(s)){
+    const [start,end]=s.place==='yard'?[s.yardPlots,6]:[6+s.cleared,10];
+    for(let i=start;i<end;i++){
       const [x,y]=plots[i];
       list.push([y,()=>{
         oval(g,x,y,76,31,'#81522935');
@@ -685,7 +644,7 @@ function farmProps(list){
           line(g,u,v,u-6+Math.sin(t*1.1+j)*5,v-12-12*c,'#77752a',2.7);
           oval(g,u-8,v-12,7,4,'#809330',.6);
         }
-        if(i===6+s.cleared)Produce.draw(g,'axe',3,x,y+14,60,64);
+        if(i===start)Produce.draw(g,'axe',3,x,y+14,60,64);
       }]);
     }
   }
@@ -722,32 +681,6 @@ function neighbors(list){
       for(let j=-1;j<=1;j++)oval(g,x+9*j,y,2.9,2.9,'#845838');
     }
   }]);
-}
-function household(list){
-  if(!flock)return;
-  const snack=flock.feast?s.granary.henMeal:s.granary.hen[0];
-  if(snack)list.push([469,()=>{
-    g.save();if(flock.feast&&!s.granary.hen.length)g.globalAlpha=clamp(flock.feast*2);
-    shade(1504,463,53,9);
-    Produce.draw(g,'trough',3,1504,470,113,73);
-    if(snack==='maize')Produce.draw(g,'maize',3,1491,441,46,46);
-    g.restore();
-  }]);
-  for(const [i,a] of flock.birds.entries()){
-    if(!a.alpha)continue;
-    list.push([a.y,()=>{
-      const h=a.small?a.size:51+(a.y-460)*.068;
-      if(flock.feast&&a.mode==='work'){
-        for(let j=0;j<Math.ceil(flock.feast);j++){
-          const x=a.x+a.dir*(h*.57+Math.sin(i+j*7)*13),y=a.y+Math.cos(j*8)*5;
-          oval(g,x,y,3.7,2.3,'#814924',j);oval(g,x,y-1,3.1,1.8,'#ffdf7c',j);
-        }
-      }
-      g.save();g.globalAlpha=a.alpha;
-      renderActor(a.small?'chick':'hen',a,a.mode,h,t+i*1.7);
-      g.restore();
-    }]);
-  }
 }
 // 山坡花园。果树和摆设与人共享脚底深度，落花与灯光放在日夜光照的上层。
 let bloomAt=-60,guestAt=0;
@@ -792,7 +725,7 @@ function shadeTree(w){
 }
 function treeKnot(a,color){
   // 结扣贴住不同树龄的树干。两条布尾各自飘动。
-  const x=a<12?788-(171+17*(a-3))*.13:803,y=a<12?494:462;
+  const x=a<Garden.flowerAge?788-(171+17*(a-3))*.13:803,y=a<Garden.flowerAge?494:462;
   g.save();g.translate(x,y);g.lineJoin='round';g.lineCap='round';
   for(let i=0;i<2;i++){
     const h=9+12*i+5*Math.sin(t*2+i*.84),w=i?27:42;
@@ -817,7 +750,7 @@ function wildPose(id){
 }
 function hillside(list){
   const a=Garden.age(s),gdn=s.garden,kind=Garden.tree(s);
-  const w=a<0?110:a<3?82+a*17:a<12?171+17*(a-3):494;
+  const w=a<0?110:a<3?82+a*17:a<Garden.flowerAge?171+17*(a-3):494;
   if(gdn.planted)list.push([438,()=>nameBoard(gdn)]);
   list.push([535,()=>{
     if(a<0){
@@ -833,7 +766,7 @@ function hillside(list){
       const color={sun:'#eeac32',rose:'#d54e3c',sky:'#4e89bd'}[gdn.ribbon];
       treeKnot(a,color);
     }
-    if(gdn.first&&a>=24&&gdn.lastApple!==s.day){
+    if(gdn.first&&a>=Garden.fruitAge&&gdn.lastApple!==s.day){
       Produce.draw(g,'hamper',3,869,542,85,59);
       for(const x of [858,881])Produce.draw(g,'apple',3,x,513,33,32);
     }
@@ -892,7 +825,7 @@ function gardenGlow(){
         oval(g,x+d*36,y-128,5,8,'#fff2ae');
       }
     }
-    if(a.opened||lamp>=0&&a.pages.lamppost>=2&&Garden.age(s)>=12){
+    if(a.opened||lamp>=0&&a.pages.lamppost>=2&&Garden.age(s)>=Garden.flowerAge){
       for(let j=0;j<=18;j++){
         const x=588+22*j,y=292+41*Math.sin((j%9)*pi/9);
         if(j!==0)line(g,x-22,292+41*Math.sin(((j-1)%9)*pi/9),x,y,'#ffc57377',1.6);
@@ -948,9 +881,12 @@ function draw(){
   const list=[],[first,end]=W.plotRange(s);
   for(let i=first;i<end;i++)list.push([plots[i][1],()=>drawPlot(i)]);
   if(target?.points.length&&!target.pathOnly&&!zen)oval(g,...target.points.at(-1),15,6,'#fff5ce9a');
-  farmProps(list);Pasture.paint(s,list,g,t,shade);household(list);neighbors(list);
+  farmProps(list);Pasture.paint(s,list,g,t,shade);Rare.paint(s,list,g,t,shade);neighbors(list);
   if(s.place==='garden')hillside(list);
-  list.push([dog.y,()=>{
+  Reunion.pose({dir,pose:bench?'sit':walking?'walk':lock>t?'work':'idle'});
+  Reunion.paint(s,list,g,t,zen);Visiting.paint(s,list,g,t,zen);
+  Countryside.paint(s,list,g,t,zen,shade,bed);
+  if(bench!=='boat')list.push([dog.y,()=>{
     const h=personHeight(dog.y)*.475;
     renderActor('dog',dog,dog.mode,h,t-dog.since);
     if((s.delights.includes('wreath')||s.keepsakes[3]&&F.season(s.day)===3)&&(dog.mode==='idle'||dog.mode==='work')){
@@ -959,13 +895,15 @@ function draw(){
       oval(g,x,y,3,3,'#ffbf3e');
     }
   }]);
-  if(bench){
+  if(bench==='boat'){
+    if(zen&&view[2]<1400)focus=Countryside.boatX(t);
+  }else if(bench){
     const seat=bench==='garden'&&Garden.slots[s.garden.layout.indexOf('seat')];
-    const pos=seat?[seat[0]-23,seat[1]-50,159,1]:bench==='table'?[649,466,217,1]:bench==='forest'?[1174,348,129,-1]:bench==='porch'?[308,387,158,1]:[366,664,159,1];
+    const pos=bench==='beach'?[1154,604,151,-1]:bench==='lake'?[1345,553,168,-1]:seat?[seat[0]-23,seat[1]-50,159,1]:bench==='table'?[649,466,217,1]:bench==='forest'?[1174,348,129,-1]:bench==='porch'?[308,387,158,1]:[366,664,159,1];
     list.push([pos[1]+76,()=>Actors.sit(g,s.role,...pos,Actors.outfit(s))]);
   }else{
     list.push([s.y,()=>renderActor(s.role,{x:s.x,y:s.y,dir},walking?'walk':lock>t?'work':'idle',personHeight(s.y),t,
-      s.carry&&s.place!=='cottage'&&!(zen&&(Friends.festival(s)||s.place==='garden'))?goods:null)]);
+      s.carry&&Haul.level(s)<=2&&s.place!=='cottage'&&!(zen&&(Friends.festival(s)||['lake','ranch','garden'].includes(s.place)))?goods:null)]);
   }
   list.sort((a,b)=>a[0]-b[0]).forEach(o=>o[1]());
   if(ball){
@@ -975,7 +913,9 @@ function draw(){
   }
 
   Air.light(g,s,t,lamps[s.place]);windows();bridgeLights();Air.weather(g,s,t);porchFirefly();
+  if(s.place==='coast')Coast.lights(s,g,t);
   if(s.place==='garden')gardenGlow();
+  Countryside.light(s,g,t,bench);Reunion.light(s,g,t);
   for(const f of fx){
     const a=t-f.start;if(a<0)continue;
     g.globalAlpha=clamp((1.4-a)*2.6,0,1);
@@ -991,11 +931,14 @@ function draw(){
 function pick(x,y){
   const hit=([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d;
   if(Math.abs(x-dog.x)<72&&Math.abs(y-dog.y+44)<55)return ['dog'];
+  const companion=Rare.hit(s,x,y);
+  if(companion)return ['rareCare',companion];
   const gath=gatherables.find(k=>Math.abs(k.x-x)<51&&Math.abs(k.y-y-19)<48);
   if(gath)return ['find',gath.key];
-  if(flock?.hit(x,y))return ['coop'];
   const who=people.find(p=>Math.abs(p.x-x)<65&&y>p.y-personHeight(p.y)-9&&y<p.y+21);
   if(who)return ['talk',who.id];
+  if(s.place==='yard'&&Tide.chime(s)&&Math.abs(x-396)<45&&Math.abs(y-321)<76)return ['chime'];
+  const at=Countryside.hit(s,x,y);if(at)return at;
   const animal=Pasture.hit(s,x,y);if(animal)return ['pasture',animal];
   if(s.place==='garden')for(const id of Garden.visitors(s)){
     const b=wildPose(id);
@@ -1011,8 +954,8 @@ function pick(x,y){
     const [u,v,w]=W.buildings[name];
     if(Math.abs(x-u)<w*.5&&y>=v-w&&y<=v+15&&name!=='roseGate')return ['building',name];
   }
-  if(s.place==='meadow'&&s.cleared<4){
-    for(let i=6+s.cleared;i<10;i++)if(Math.abs(plots[i][0]-x)<88&&Math.abs(plots[i][1]-y)<61)return ['clear'];
+  if(F.fieldCost(s)){
+    for(let i=end;i<(s.place==='yard'?6:10);i++)if(Math.abs(plots[i][0]-x)<88&&Math.abs(plots[i][1]-y)<61)return ['clear'];
   }
   const p=signs.slice().reverse().find(q=>hit(q.rect));
   if(p)return [p.kind,p.arg];
@@ -1026,6 +969,9 @@ function rest(where){
     camX=785;focus=null;
   }
   H.enjoy(s,'rest',3);
+  if(where==='boat'){ball=null;focus=Countryside.boatX(t);return}
+  if(where==='beach'){focus=1098;ball=null;runDog(1040,674,280,'rest',60);return}
+  if(where==='lake'){focus=1306;ball=null;runDog(1215,712,280,'rest',60);return}
   if(where==='garden'){
     const [u,v]=Garden.slots[s.garden.layout.indexOf('seat')];
     focus=u+46;ball=null;runDog(u+108,Math.min(799,v+48),290,'rest',36);return;
@@ -1042,8 +988,9 @@ function showLights(){
   if(view[2]<1200)camX=1085;
 }
 function resolveSign(k){return signs.find(p=>p.key===k)}
-function snapshot(){
+function snapshot(copy=false){
   const old=zen;zen=true;draw();zen=old;
+  if(copy)return canvas;
   try{return canvas.toDataURL('image/jpeg',.94)}catch(_){return null}
 }
 window.Scene={ready,setState,update,draw,pick,point,stop,go,work,rest,pat,call,fetchBall,sniff,text,splash,trail,plots,
@@ -1051,7 +998,13 @@ window.Scene={ready,setState,update,draw,pick,point,stop,go,work,rest,pat,call,f
   lookAt(x){if(view[2]<1350)focus=clamp(x,view[2]/2,1600-view[2]/2)},
   get zoom(){return zoom},get restAt(){return bench},get pathOnly(){return !!target?.pathOnly},
   get position(){return view.slice()},get people(){return people},get finds(){return gatherables},
-  refresh(){refresh(true);updateBasket()},
+  refresh(){
+    if(s.place==='terrace'||s.place==='ranch'){
+      [s.x,s.y]=W.ground(s,s.x,s.y);
+      [dog.x,dog.y]=W.ground(s,dog.x,dog.y);
+    }
+    refresh(true);updateBasket()
+  },
   quiet(v){zen=v;if(!v){bench=false;tableGuest='';sweep=false}}
 };
 })();
