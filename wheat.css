@@ -1,0 +1,62 @@
+.wheat-head,.wheat-patch,.wheat-choice,.wheat-phases,.wheat-price span{
+  background:#fff7e6;border:1px solid #cc9d5c61;border-radius:18px;
+  box-shadow:0 2px 2px #9360250c;color:#704616;
+}
+.wheat-head{
+  display:flex;gap:12px;align-items:center;margin:12px 0;padding:11px 15px;text-align:left;
+  position:relative;overflow:hidden;isolation:isolate;
+  background:linear-gradient(155deg,#fbf0c6,#ffdfa2);
+}
+.wheat-head:before,.wheat-head:after{
+  content:"";position:absolute;bottom:-92%;right:-19%;width:121%;height:126%;
+  background:#e9af3f40;border-radius:50%;z-index:-1;transform:rotate(-7deg);
+}
+.wheat-head:after{transform:rotate(5deg);bottom:-100%;right:0;background:#c87b2b26}
+.wheat-head canvas{width:70px;height:70px}
+.wheat-head b{font:bold 22px/1.4 var(--hand);letter-spacing:.04em}
+.wheat-page small{display:block;font-size:13px;color:#765736;line-height:1.5}
+.wheat-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wheat-patch,.wheat-choice{
+  display:flex;justify-content:flex-start;gap:9px;align-items:center;text-align:left;padding:12px;
+}
+.wheat-patch.golden{background:linear-gradient(125deg,#ffedb9,#ffdf8b);border-color:#db9e45}
+.wheat-patch.wild{background:#f1e4ce;color:#74634d}
+.wheat-patch.growing{background:linear-gradient(120deg,#e6efc9,#f9f2cf);color:#516640}
+.wheat-icon{display:block;width:72px;flex:none}
+.wheat-choice{flex-direction:column;justify-content:center;gap:4px;text-align:center}
+.wheat-choice .wheat-icon{width:min(80%,96px)}
+.wheat-price,.wheat-phases{display:flex;gap:6px;align-items:center;justify-content:space-around;margin:14px 0}
+.wheat-price span{flex:1;padding:8px 3px;color:#925632;background:#fae7d4;font-size:14px}
+.wheat-price span.ok{color:#475830;background:#e9efcd}
+.wheat-price b{display:block;margin-top:3px}
+.wheat-phases{background:#fffaf0;padding:10px}
+.wheat-phases span{flex:1;padding:7px;opacity:.62;filter:saturate(.55)}
+.wheat-phases .current{opacity:1;filter:none;background:#fff0c4;border-radius:15px;border:1px solid #debb74}
+.wheat-phases .wheat-icon{width:74px;margin:0 auto 6px}
+@media(max-width:520px){
+  .wheat-head{gap:6px;padding:8px 10px;margin:9px 0}
+  .wheat-head canvas{width:49px;height:49px}
+  .wheat-head b{font-size:18px}
+  .wheat-fields{gap:7px}
+  .wheat-page small{font-size:12px}
+  .wheat-patch,.wheat-choice{flex-direction:column;text-align:center;justify-content:center;gap:3px;padding:7px 4px;font-size:14px}
+  .wheat-icon{width:61px}
+  .wheat-phases .wheat-icon{width:min(16vw,62px)}
+  .wheat-price b{font-size:13px}
+}
+@media(max-height:570px){
+  .wheat-head{padding:6px;margin:6px 0}
+  .wheat-head b{font-size:18px}
+  .wheat-head canvas{width:42px;height:42px}
+  .wheat-fields{gap:6px}
+  .wheat-patch,.wheat-choice{padding:5px 6px;font-size:14px}
+  .wheat-patch .wheat-icon{width:49px}
+  .wheat-page small{font-size:12px}
+  .wheat-price,.wheat-phases{margin:7px 0}
+  .wheat-phases{padding:5px}
+  .wheat-phases span{font-size:14px}
+  .wheat-phases .wheat-icon{width:54px;margin-bottom:3px}
+}
+@media(max-width:345px){
+  .wheat-page .controls button[data-act="mill"] canvas{display:none}
+}

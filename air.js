@@ -25,13 +25,13 @@
     return item;
   }
   function imageFor(s,name=s.place){
-    const suffix=seasons[F.season(s.day)];
+    const suffix=name==='throne'?'':seasons[F.season(s.day)];
     const layer=load(name+suffix);
     if(suffix&&(!layer.img.complete||!layer.img.naturalWidth))return load(name).img;
     return layer.img;
   }
   async function prepare(s,name=s.place){
-    const primary=load(name+seasons[F.season(s.day)]);
+    const primary=load(name+(name==='throne'?'':seasons[F.season(s.day)]));
     const [seen]=await Promise.all([primary.ready,window.Actors?.prepare(s,name)]);
     if(seen)return true;
     return load(name).ready;
@@ -80,7 +80,7 @@
     g.restore();
   }
   function light(g,s,t,lamps=[],fishing=false){
-    const dark=F.night(s),golden=warm(s),wet=s.weather==='rain',indoors=!fishing&&s.place==='cottage';
+    const dark=F.night(s),golden=warm(s),wet=s.weather==='rain',indoors=!fishing&&(s.place==='cottage'||s.place==='throne');
     g.save();
     if(golden){
       const haze=g.createLinearGradient(0,0,0,900);
@@ -95,7 +95,13 @@
       g.fillRect(0,0,1600,900);
     }
     if(dark){
-      g.fillStyle='rgba(12,29,66,'+dark*(indoors?.56:.705)+')';g.fillRect(0,0,1600,900);
+      const party=!fishing&&(s.place==='lake'&&Lake.party(s)||s.place==='ranch'&&Ranch.party(s));
+      if(party){
+        const veil=g.createLinearGradient(0,0,0,900);
+        for(const [pos,a] of [[0,.82],[.34,.65],[.57,.31],[.8,.48],[1,.69]])veil.addColorStop(pos,'rgba(12,29,66,'+dark*a+')');
+        g.fillStyle=veil;
+      }else g.fillStyle='rgba(12,29,66,'+dark*(indoors?.56:.705)+')';
+      g.fillRect(0,0,1600,900);
       const sky=g.createLinearGradient(0,0,0,360);
       sky.addColorStop(0,'rgba(10,20,55,'+dark*.81+')');sky.addColorStop(1,'rgba(13,26,67,0)');
       g.fillStyle=sky;g.fillRect(0,0,1600,360);
@@ -114,6 +120,7 @@
   }
   function weather(g,s,t,fishing=false){
     const dark=F.night(s),wet=s.weather==='rain',indoor=!fishing&&s.place==='cottage',season=F.season(s.day);
+    if(!fishing&&s.place==='throne')return;
     g.save();
     if(indoor){
       g.beginPath();g.rect(491,114,623,241);g.rect(1546,172,54,184);g.clip();

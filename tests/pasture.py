@@ -17,7 +17,7 @@ def play(g):
         assert not p.locator(selector).count(),selector
 
     def nextday(day):
-        c("weather");c("bed");c("sleep")
+        g.tomorrow()
         u(f"s.day==={day}&&!document.querySelector('#fade').className")
 
     def reopen():
@@ -92,6 +92,14 @@ def play(g):
     c("close");reopen()
     u("s.bag.maize===1&&s.bag.carrot===1&&s.kept.maize===1&&s.kept.carrot===1&&s.bag.milk===5")
     herd();visit("sheep");unavailable("pastureCollect","sheep");c("close")
+    # 第二年第一天再回来，未剪的那一轮会保留，不会凭空叠加九轮羊毛。
+    g.elapse(26*1440)
+    u("s.day===30&&Farm.season(s.day)===3&&Farm.dayOfSeason(s.day)===8")
+    nextday(31)
+    u("Farm.season(s.day)===0&&Farm.dayOfSeason(s.day)===1&&!s.pasture.wool")
+    herd();visit("sheep");c("pastureCollect","sheep")
+    u("s.pasture.sheared===31&&s.pasture.wool===1")
+    unavailable("pastureCollect","sheep");c("close")
     print("按当日行情卖羊毛，账目与存档重读通过",flush=True)
 
 

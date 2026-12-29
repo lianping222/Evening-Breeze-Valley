@@ -17,7 +17,9 @@ def hud(g):
 
 def play(g):
     click,p,until=g.click,g.p,g.until
-    g.fixture("s.role='boy';s.dog='金灿灿';s.coins=672;s.minute=500;s.bag.wood=36;s.bag.perch=2;s.bag.tomato=3;s.bag.mint=1;")
+    # 这份庄园档已有六畦小院和五十次收获，足以继续开出屋后四畦。
+    g.fixture("s.role='boy';s.dog='金灿灿';s.harvests=50;s.yardPlots=6;s.coins=1350;s.minute=500;s.bag.wood=70;s.bag.perch=2;s.bag.tomato=3;s.bag.mint=1;s.bag.carrot=4;")
+    assert g.state()["yardPlots"]==6 and g.state()["harvests"]==50
     g.shot("small")
     hud(g)
     click("menu");click("signs");until("s.wandering===true")
@@ -25,21 +27,21 @@ def play(g):
     click("menu");click("signs")
     g.move("village");hud(g)
     click("context");g.page("market-sell")
-    click("tab","store");click("qty","3");click("buy","pork");until("s.bag.pork===3&&s.coins===636")
+    click("tab","store");click("qty","3");click("buy","pork");until("s.bag.pork===3&&s.coins===1314")
     click("tab","build");g.page("market-build")
     for k in ["hive","well","greenhouse","roseGate","kennel","wheelbarrow","lantern","picnic"]:
         click("build",k)
         until("s.buildings.includes('"+k+"')")
     for i in range(3):
         click("decor",i);until(f"s.decor==={i+1}")
-    click("tab","livestock");click("seePig");g.page("pig")
-    click("sty");until("s.sty===true&&s.place==='meadow'")
-    click("context");click("seePig");click("toMarket","livestock");g.page("market-livestock")
-    click("bringPig");until("s.pig===1")
-    click("close")
-    click("friends");click("seePig");click("dig")
-    until("s.bag.mushroom===1&&s.dug===true")
+    click("tab","livestock");click("seePig");g.page("ranchUpgrade")
+    click("ranchBuild","pig");until("s.sty===true&&s.place==='ranch'")
+    click("ranchAdopt","pig");click("ranchBring","pig")
+    until("Ranch.family(s,'pig').length===1&&!Ranch.pigCount(s)")
+    click("pen","pig");click("feedBarn","pig");click("offer","carrot");click("pen","pig")
+    click("dig");until("s.bag.mushroom===2&&!Ranch.pigCount(s)")
     g.shot("pig")
+    g.move("meadow")
     for i in range(4):
         click("context");click("clear");click("hoe");until(f"s.cleared==={i+1}")
     click("context");click("seeds");click("plant","cabbage");until("s.plots[6]?.id==='cabbage'")
@@ -63,8 +65,19 @@ def play(g):
     g.page("dishEnd");g.shot("twoDishes")
     until("s.full===6&&s.meals===2&&s.bag.perch===0&&s.bag.tomato===2")
     click("close")
-    click("weather");click("bed");click("sleep");until("s.day===2&&!document.querySelector('#fade').className")
-    click("friends");click("seePig");click("dig");until("s.bag.truffle===1")
+    g.tomorrow();until("s.day===2&&s.place==='cottage'&&!document.querySelector('#fade').className")
+    click("friends");click("seePig");g.page("pen")
+    assert p.locator('#panel [data-act=dig]').is_disabled()
+    click("close")
+    g.elapse(6*1440);until("s.day===8&&Farm.season(s.day)===1&&Farm.dayOfSeason(s.day)===1")
+    assert len(g.state()["buildings"])==8 and g.state()["cleared"]==4 and g.state()["yardPlots"]==6
+    # 按真实的成长天数和当日运气等到这只猪能挖到第一颗松露。
+    days=p.evaluate("""()=>{const s=JSON.parse(localStorage.getItem(Farm.key));
+      const a=Ranch.herd(s,'pig')[0];
+      for(let d=0;d<90;d++)if(Farm.chance(s.day+d,a.id+177)<.25)return d;
+      throw Error('这只猪没有可复现的松露样本');}""")
+    if days:g.elapse(days*1440)
+    click("friends");click("seePig");click("dig");until("s.bag.truffle===1&&!Ranch.pigCount(s)")
     g.shot("truffle")
     click("quotes");g.page("quotes");click("close")
     click("menu");click("change");click("role","girl")
@@ -73,7 +86,7 @@ def play(g):
     click("start");p.wait_for_selector("#world:visible")
     assert g.state()["buildings"] and g.state()["bag"]["truffle"]==1
     hud(g)
-    print("鱼类食谱、连做两道、雨天找松露、价格表、切换人物和重进通过",flush=True)
+    print("鱼类食谱、连做两道、小猪长大后找松露、入秋、价格表、切换人物和重进通过",flush=True)
 
 
 if __name__=="__main__":

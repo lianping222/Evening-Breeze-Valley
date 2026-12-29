@@ -57,6 +57,21 @@ class Game:
         p.goto(url, wait_until="load")
         p.wait_for_selector(".begin:enabled")
 
+    def elapse(self, minutes):
+        """只给隔离页推进系统钟。游戏仍通过实际前后台路径补算，不向产品注入快捷键。"""
+        self.p.evaluate("""n=>{
+          const saved=JSON.parse(localStorage.getItem(Farm.key));
+          window.__testOffset=(window.__testOffset||0)+Math.max(0,saved.stamp-Date.now())+Math.round(n*20000);
+          window.__nativeNow??=Date.now.bind(Date);
+          Date.now=()=>window.__nativeNow()+window.__testOffset;
+          window.dispatchEvent(new Event('pagehide'));
+          window.dispatchEvent(new Event('pageshow'));
+        }""",minutes)
+        self.p.wait_for_timeout(90)
+
+    def tomorrow(self):
+        self.elapse(1440-self.state()["minute"]+390)
+
     def raw(self, selector):
         locator = self.p.locator(selector).last
         if self.touch:

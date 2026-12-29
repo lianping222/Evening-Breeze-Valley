@@ -4,23 +4,36 @@ from pathlib import Path
 from ipaddress import IPv4Address, IPv4Network
 from urllib.parse import urlsplit
 import re
+import reunion
 import socket
 import sys
 
 ROOT = Path(__file__).resolve().parent
 # 新资源必须同时列在离线交付清单和服务端白名单内。绝不枚举整个源码目录。
-SCENES = ("cottage", "yard", "village", "wood", "meadow", "brook",
-          "fishing-dock", "fishing-bridge", "fishing-pool", "garden")
-ART = ("cover", "cover-phone", "map", "liuyi", "actors-animals", "actors-people", "locals", "farmyard",
-       "seated", "tackle", "homestead", "pantry", "dishes", "produce", "kit", "granary",
-       "keepsake-summer", "keepsake-autumn", "keepsake-winter", "keepsake-spring",
-       "coats-winter", "coats-rain", "coats-villagers", "coats-seated", "orchard", "garden-kit", "pasture", "visitors")
+SCENES = ("cottage", "yard", "village", "wood", "meadow", "brook", "fishing-dock", "fishing-bridge", "fishing-pool",
+          "garden", "lake", "ranch", "terrace", "wheat", "kingdom", "works")
+ART = ("cover", "cover-phone", "liuyi", "actors-animals", "actors-people", "locals", "farmyard", "seated",
+       "tackle", "homestead", "pantry", "dishes", "produce", "kit", "granary", "keepsake-summer",
+       "keepsake-autumn", "keepsake-winter", "keepsake-spring", "coats-winter", "coats-rain",
+       "coats-villagers", "coats-seated", "orchard", "garden-kit", "pasture", "visitors", "lake-kit",
+       "barn", "castle", "timber", "valley-map", "storehouses", "caravan", "throne", "regalia", "cakes",
+       "worksites", "craftspeople", "kings-home", "new-tools", "duck-eggs",
+       "plants", "street", "products", "companions", "river", "harvest")
 FILES = (
-    "index.html", "app.js", "farm.js", "scene.js", "nature.js", "produce.js", "actors.js",
-    "air.js", "world.js", "life.js", "homestead.js", "friends.js", "pasture.js", "garden.js", "fishing.js",
-    "angling-view.js", "panels.js", "garden-book.js", "style.css", "valley.css", "fishing.css", "garden.css", "sw.js",
-    "manifest.webmanifest", "assets/icon.png", "assets/cluck.mp3", "assets/greeting.mp3",
-    "assets/rooster.mp3", "assets/snuffle.mp3",
+    "index.html", "app.js", "farm.js", "scene.js", "nature.js", "produce.js", "actors.js", "air.js", "world.js",
+    "life.js", "homestead.js", "friends.js", "pasture.js", "garden.js", "fishing.js", "angling-view.js",
+    "panels.js", "garden-book.js", "style.css", "valley.css", "fishing.css", "garden.css", "sw.js",
+    "lake.js", "ranch.js", "terrace.js", "wheat.js", "wheat-book.js", "wheat.css", "workshop.js",
+    "stargaze.js", "postcard.js", "reunion.js", "countryside.js", "visiting.js", "rush.js", "rush.css",
+    "charter.js", "warehouse.js", "warehouse-book.js", "warehouse.css", "haul.js", "haul.css", "hopes.js",
+    "king-guide.js", "king-guide.css", "king-visit.js", "king-visit.css", "management.css", "outlook.js",
+    "works.js", "works.css", "ledger.js", "gear.js", "gear.css",
+    "hopes.css", "tiers.js", "tiers-book.js", "tiers.css", "caravan.js", "caravan.css", "puzzle.js",
+    "puzzle.css", "crown.js", "yearbook.js", "yearbook.css", "homecoming.js", "homecoming.css",
+    "requests.js", "trail.js", "trail.css", "lake-book.js", "ranch-book.js", "terrace-book.js",
+    "workshop-book.js", "lake.css", "ranch.css", "terrace.css", "workshop.css", "stargaze.css",
+    "postcard.css", "reunion.css", "countryside.css", "manifest.webmanifest", "assets/icon.png",
+    "assets/cluck.mp3", "assets/greeting.mp3", "assets/rooster.mp3", "assets/snuffle.mp3",
     *(f"assets/{k}.webp" for k in ART),
     *(f"assets/{k}{season}.webp" for season in ("", "-autumn", "-winter", "-spring") for k in SCENES),
 )
@@ -38,10 +51,19 @@ class ValleyServer(ThreadingHTTPServer):
     # 封面第一次加载和离线缓存可能同时请求资源。为手机、平板和电脑留够排队空间。
     request_queue_size = 64
 
+    def __init__(self, *args, **kwargs):
+        self.rooms = reunion.Rooms()
+        super().__init__(*args, **kwargs)
+
+    def service_actions(self):
+        self.rooms.sweep()
+
 
 class Game(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
+    def do_POST(self):
+        reunion.handle(self)
     def do_HEAD(self):
         self.do_GET()
     def do_GET(self):

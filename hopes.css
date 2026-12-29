@@ -1,0 +1,104 @@
+.hope-top,.hope-card,.hope-row,.hope-stamps,.hope-stamps span{
+  display:flex;align-items:center;gap:10px;text-align:left
+}
+.hope-top,.hope-card{
+  border:1px solid #c9a36a66;border-radius:18px;box-shadow:0 2px 3px #b1854a12;
+  padding:10px 13px;background:#fffaf0;color:#495d35
+}
+.hope-top{
+  position:relative;isolation:isolate;overflow:hidden;
+  background:linear-gradient(115deg,#f0edc7,#fce6bd 66%,#f6d49e);margin:10px 0
+}
+.hope-top::after{
+  content:"";position:absolute;z-index:-1;inset:0 0 auto;height:5px;
+  background:repeating-linear-gradient(112deg,#b96243 0 10px,#fff5df 10px 17px,#5a8779 17px 27px,#fff5df 27px 34px)
+}
+.hope-top>canvas{width:66px;height:66px}
+.hope-top b,.hope-heading{font:bold 22px/1.45 var(--hand);letter-spacing:.06em}
+.hope-page small{display:block;font-size:13px;line-height:1.55;color:#71563c}
+.hope-heading{margin:12px 0 7px;color:#6f512f;font-size:19px}
+.hope-rail{height:7px;background:#efdfb9;overflow:hidden;border-radius:12px;margin:9px 0 5px}
+.hope-rail i{height:100%;display:block;border-radius:inherit;background:linear-gradient(90deg,#a0b872,#516f49)}
+.hope-row{border-bottom:1px dashed #cda56e77;padding:7px 4px}
+.hope-row>canvas{width:41px;height:41px}
+.hope-row>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.hope-row.met>span{color:#476336;background:#e5ebc8;padding:5px 10px;font-size:13px;border-radius:20px}
+.hope-estimate{margin:13px auto 9px;padding:12px 14px;text-align:left;border:1px solid #c4a16b7a;background:#fffdf4ad;border-radius:16px;overflow-wrap:anywhere}
+.estimate-lead{margin:-12px -14px 4px;padding:13px 14px 10px;background:linear-gradient(115deg,#365638,#497057);color:#fff6dc;border-radius:15px 15px 0 0}
+.estimate-lead b,.estimate-work>b,.estimate-buy b{display:block;font:700 18px/1.5 var(--hand)}
+.hope-estimate .estimate-lead small{color:#ffebbc;margin-top:3px}
+.estimate-row,.estimate-buy{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #bd985d66;font-size:14px}
+.estimate-row>div,.estimate-buy span{flex:1;min-width:0}
+.estimate-buy{color:#804321;background:#fae9ca80;border:0;border-radius:11px;padding:9px 10px}
+.estimate-work{margin-top:7px;background:#e6edc980;color:#3c5d36;border-radius:11px;padding:9px 10px 2px}
+.estimate-work .estimate-row:last-child{border:0}
+.hope-estimate>small:last-child{margin-top:6px;text-align:center}
+.hope-estimate .hope-note{font-size:13px;line-height:1.6}
+.hope-estimate .soft{padding:6px 12px;font-size:13px;flex-shrink:0}
+.estimate-work .soft{background:#faedcb}
+.hope-row:not(.met) [data-wait]{color:#466347}
+#panel .hope-row button{font-size:14px;line-height:1.25;min-height:38px;padding:7px 13px}
+.hope-groups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}
+.hope-card{justify-content:flex-start}
+.hope-card>span{min-width:0;overflow-wrap:anywhere}
+.hope-card canvas{width:50px;height:50px}
+.hope-suggestion,.hope-card.now{background:#ebf1d4;border-color:#95a76199}
+.hope-suggestion{width:100%;padding-block:6px}
+.hope-stamps{flex-wrap:wrap;justify-content:center;gap:5px}
+.hope-stamps span{border-radius:24px;background:#f6e3bb;color:#764921;padding:5px 12px;gap:4px;font-size:13px}
+.hope-stamps canvas{width:29px;height:29px}
+.hope-stamps button canvas{width:27px;height:27px}
+.hope-line,.hope-open{display:flex;gap:8px;align-items:center}
+.hope-line{padding:7px 9px;border:1px solid #d7b9878a;border-radius:16px;background:#fffbef;margin:5px 0}
+.hope-line.first{background:linear-gradient(115deg,#e5edc7,#fff2cb);border-color:#8e9c60;padding-block:12px}
+.hope-num,.hope-arrow{border-radius:50%;flex-shrink:0;font:bold 18px/1 var(--hand)}
+.hope-num{color:#845936;background:#efdcb1;display:grid;place-items:center;width:30px;height:30px}
+.first .hope-num{color:#fff8d6;background:#3f6446}
+.hope-open{text-align:left;flex:1;min-width:0;justify-content:flex-start;line-height:1.42;min-height:48px}
+.hope-open canvas{width:46px;height:46px;flex-shrink:0;filter:drop-shadow(0 2px 2px #613c1b2e)}
+.hope-open b{font:700 19px/1.4 var(--hand);color:#445732}
+.hope-arrow{width:40px;height:40px;border:1px solid #d5ac72;color:#725030;background:#faebca;font:600 19px sans-serif}
+#panel.hope-page details{text-align:left;border-top:1px dashed #c29c6b9c;padding:5px 7px}
+#panel.hope-page details small{line-height:1.8;padding-inline:10px}
+#panel.hope-page summary{color:#456144;font-weight:600;cursor:pointer;padding:6px 0}
+#panel.hope-page .hope-tiers button{min-width:51px;padding-inline:7px;border-radius:12px}
+@media(max-width:550px){
+  .hope-estimate{padding:9px;margin-top:9px}
+  .estimate-lead{margin:-9px -9px 4px;padding:9px}
+  .estimate-lead b,.estimate-work>b,.estimate-buy b{font-size:16px}
+  .estimate-row,.estimate-buy{gap:5px;padding:7px 0}
+  .estimate-buy{padding:7px 6px}.estimate-work{padding:7px 6px 0}
+  .hope-estimate .soft{font-size:12px;padding:6px 8px}
+  .hope-groups{gap:6px}
+  .hope-card{gap:6px;padding:8px 6px;font-size:14px}
+  .hope-page small{font-size:12px}
+  .hope-card canvas{width:34px;height:34px}
+  .hope-top{gap:6px;padding:10px 9px}
+  .hope-top b{font-size:19px}
+  .hope-top canvas{width:43px;height:43px}
+  .hope-row{gap:5px;padding:6px 1px;font-size:14px}
+  .hope-row>canvas{width:31px;height:31px}
+  #panel .hope-row button{font-size:13px;padding:6px 9px}
+  .hope-open,.hope-line{gap:5px}
+  .hope-open canvas{width:34px;height:34px}
+  .hope-open b{font-size:17px}
+  .hope-line{padding:6px 5px}
+  .hope-num{width:23px;height:23px;font-size:15px}
+  .hope-arrow{width:35px;height:35px}
+  #panel.hope-page .hope-tiers button{min-width:44px;padding-inline:4px;font-size:13px}
+}
+@media(max-width:345px){
+  .estimate-buy{display:grid;padding:8px}
+  .hope-groups .hope-card{flex-direction:column;text-align:center;gap:3px}
+  .hope-open canvas,.hope-tiers>canvas{display:none}
+}
+@media(max-height:490px){
+  .hope-top{padding:7px 9px;margin:6px 0}
+  .hope-top canvas{width:41px;height:41px}
+  .hope-top b{font-size:18px}
+  .hope-heading{margin:7px 0 5px}
+  .hope-card{padding:6px 9px;gap:6px;font-size:14px}
+  .hope-card canvas{width:37px;height:37px}
+  .hope-row{padding:4px 1px;font-size:14px}
+  .hope-row>canvas{width:36px;height:36px}
+}

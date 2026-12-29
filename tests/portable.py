@@ -46,6 +46,21 @@ def check():
             g.p.reload(wait_until="load");g.click("start")
             g.p.wait_for_selector("#world:visible")
             assert g.state()["pasture"]["cat"]==1 and g.state()["garden"]["name"]=="小小田园"
+            g.move("wheat")
+            g.click("context");g.page("wheat");g.click("close")
+            g.move("lake");g.click("context");g.page("lake");g.click("close")
+            g.click("journal");g.click("daily");g.page("daily");g.click("close")
+            g.click("journal");g.click("crown");g.page("crown");g.click("close")
+            g.move("ranch");g.click("context");g.page("ranch");g.click("close")
+            g.click("bag");g.click("warehouse");g.page("warehouse");g.click("close")
+            g.move("works");g.click("context");g.page("works");g.click("close")
+            g.click("journal");g.click("ledger");g.page("ledger");g.click("close")
+            g.click("journal");g.click("kingsHome");g.page("kingsHome")
+            assert g.p.evaluate("document.querySelector('.king-wall img').naturalWidth===3160")
+            g.click("kingVisit","kingdom")
+            g.p.wait_for_function("KingVisit.active()&&!KingVisit.pose().loading")
+            g.raw('[data-tour="exit"]')
+            g.until("s.place==='works'&&!s.crown.royal&&s.v===5")
             assert not g.errors,g.errors
             local=folder.as_uri()+"/"
             assert all(url.startswith((local,"blob:","data:")) for url in requests),requests

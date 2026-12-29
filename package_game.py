@@ -7,10 +7,10 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from serve import ROOT, FILES
 
-VERSION = "1.2.0"
-BUNDLE = ROOT / "交付" / f"晚风谷-等一树花开-{VERSION}.zip"
+VERSION = "1.4.0"
+BUNDLE = ROOT / "交付" / f"晚风谷-风车与炉火-{VERSION}.zip"
 FOLDER = "晚风谷/"
-CONTENTS = (*FILES, "serve.py", "手机试玩.cmd", "试玩说明.txt")
+CONTENTS = (*FILES, "serve.py", "reunion.py", "手机试玩.cmd", "试玩说明.txt")
 
 
 def runtime_files():
@@ -54,7 +54,7 @@ def build():
     tmp = BUNDLE.with_suffix(".zip.part")
     with ZipFile(tmp, "x") as z:
         for name, data in contents.items():
-            item = ZipInfo(name, date_time=(2026, 12, 28, 0, 0, 0))
+            item = ZipInfo(name, date_time=(2026, 12, 29, 0, 0, 0))
             item.create_system = 3
             item.external_attr = 0o100644 << 16
             item.compress_type = ZIP_STORED if name.endswith((".webp", ".mp3", ".png")) else ZIP_DEFLATED
@@ -62,7 +62,7 @@ def build():
     digest = verify(tmp)
     tmp.replace(BUNDLE)
     print(f"{BUNDLE}　{BUNDLE.stat().st_size:,} 字节")
-    print(f"运行文件 {len(FILES)} 个，另含试玩说明、手机入口和本机服务。压缩包逐字节校验通过。")
+    print(f"运行文件 {len(FILES)} 个，另含试玩说明、手机入口、本机服务和相聚模块。压缩包逐字节校验通过。")
     print(f"SHA256  {digest}")
 
 

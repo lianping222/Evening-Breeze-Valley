@@ -1,6 +1,5 @@
-"""验证网页白名单、音频分段、离线重进和 1.0 / 1.1 存档升级。只使用临时端口和隔离的测试存档。"""
+"""验证网页白名单、音频分段、离线重进和 1.0～1.3 旧档升级。只使用临时端口和隔离的测试存档。"""
 import contextlib
-import hashlib
 import json
 import subprocess
 import sys
@@ -8,9 +7,9 @@ import threading
 from urllib.error import HTTPError
 from urllib.request import urlopen, Request
 from urllib.parse import urlsplit
-from zipfile import ZipFile
 
 from browser import ROOT, Game, serve, sync_playwright
+from migration import archive, seed_13, verify_13
 
 
 def routes(url):
@@ -89,7 +88,8 @@ def check_cache(p):
            return [navigator.serviceWorker.controller?.state,(await cache.keys()).length,doc?.status,stats];
         }"""),flush=True)
     assert set(contents[1])==expected, (contents[0],set(contents[1])^expected)
-    assert len(contents[0])==1 and not contents[0][0].startswith(("evening-breeze-yard-001-","evening-breeze-yard-110i-")),contents[0]
+    version=(ROOT/"sw.js").read_text(encoding="utf-8").split("const version='",1)[1].split("'",1)[0]
+    assert contents[0]==[version+p.url],contents[0]
     print(f"已核对离线缓存中的 {len(expected)} 个 URL",flush=True)
 
 
@@ -134,9 +134,13 @@ def offline(engine):
             return [res.status,Array.from(new Uint8Array(await res.arrayBuffer()))]
         }""")
         assert segment==[206,list((ROOT/"assets/rooster.mp3").read_bytes()[10:22])],segment
-        for day in (1,13,25,37):
+        for day in (1,8,16,23):
             g.fixture(f"s.day={day};s.weather='rain';s.bag.tomato=3;")
             assert g.state()["day"]==day
+            for site in ("lake","wheat","terrace","ranch","works"):
+                g.move(site)
+                assert p.evaluate("""()=>{const s=JSON.parse(localStorage.getItem(Farm.key)),i=Air.imageFor(s);
+                  return i.naturalWidth>1400&&i.src.endsWith(s.place+['','-autumn','-winter','-spring'][Farm.season(s.day)]+'.webp')}""")
             g.move("garden")
             assert p.evaluate("""()=>{
                 const s=JSON.parse(localStorage.getItem(Farm.key)), i=Air.imageFor(s);
@@ -152,26 +156,30 @@ def offline(engine):
         print(f"{engine} 断网重开、音效分段、四季、旅行、钓鱼与存档通过",flush=True)
 
 
-def previous_files(from_11):
+def previous_files(from_11,from_12,from_13=False):
+    if from_13:
+        return archive("1.3.0")
+    if from_12:
+        try:return archive("1.2.0")
+        except FileNotFoundError:pass
+        names=subprocess.check_output(["git","ls-tree","--name-only","-r","v1.2.0"],cwd=ROOT).decode().splitlines()
+        return {"/"+k:subprocess.check_output(["git","show","v1.2.0:"+k],cwd=ROOT)
+                for k in (*serve.FILES,"assets/map.webp") if k in names}
     if from_11:
-        # 旧试玩包留在本地。先验证来源，再用其中的正式程序创建真实的 1.1 存档。
-        bundle=ROOT/"交付"/"回退"/"晚风谷-溪桥来信-1.1.0.zip"
-        if not bundle.is_file():bundle=ROOT/"交付"/bundle.name
-        assert hashlib.sha256(bundle.read_bytes()).hexdigest()=="84a17b0f7a9564d78f237ec32dfdc4eae6c34637ca0a81e177a4a7f191dc5a5e"
-        with ZipFile(bundle) as z:
-            return {"/"+name:z.read("晚风谷/"+name) for name in serve.FILES if "晚风谷/"+name in z.namelist()}
+        return archive("1.1.0")
     old_names=["index.html","app.js","style.css","sw.js","farm.js","nature.js","produce.js","scene.js",
                "actors.js","manifest.webmanifest"]+["assets/"+k+".png" for k in
                 ["actors-animals","actors-people","cover","liuyi","produce","yard"]]
     return {"/"+k:subprocess.check_output(["git","show","v1.0.0:"+k],cwd=ROOT) for k in old_names}
 
 
-def upgrade(engine, interrupted=False, from_11=False):
+def upgrade(engine, interrupted=False, from_11=False, from_12=False, from_13=False):
     # 在同一测试地址切到本次代码，验证已有页面不会半途换版。
-    old=previous_files(from_11)
-    old_version="1.1.0" if from_11 else "1.0.0"
-    old_key="evening-breeze.valley.save."+("2" if from_11 else "1")
-    old_cache="110i" if from_11 else "001"
+    assert sum([from_11,from_12,from_13])<=1,"每次只选择一个旧版"
+    old=previous_files(from_11,from_12,from_13)
+    old_version="1.3.0" if from_13 else "1.2.0" if from_12 else "1.1.0" if from_11 else "1.0.0"
+    old_key="evening-breeze.valley.save."+("4" if from_13 else "3" if from_12 else "2" if from_11 else "1")
+    old_cache="130g" if from_13 else "120b" if from_12 else "110i" if from_11 else "001"
     old["/"]=old["/index.html"]
     prefix="/Evening-Breeze-Valley/"
     class Upgrade(serve.Game):
@@ -210,11 +218,11 @@ def upgrade(engine, interrupted=False, from_11=False):
         p.wait_for_selector(".begin:enabled")
         wait_cache(p)
         assert p.evaluate("Farm.key")==old_key
-        legacy=p.evaluate("""()=>{
+        legacy=seed_13(p) if from_13 else p.evaluate("""()=>{
             const s=Farm.create('boy','阿禾','杏子');
             s.day=22;s.minute=938;s.coins=264;s.bag.egg=13;s.seeds.carrot=7;s.hens=4;s.decor=3;
             s.plots[1]={id:'carrot',age:11,watered:true};
-            if(s.v===2){
+            if(s.v>=2){
                 s.flow=false;s.pace=.5;s.chicks=[2];s.pig=3;s.sty=true;
                 s.granary.stock=6;s.granary.hen=['maize','grain'];s.granary.pig=['carrot'];
                 s.visited=Farm.places.slice();s.bag.carrot=8;s.kept.carrot=6;
@@ -222,6 +230,11 @@ def upgrade(engine, interrupted=False, from_11=False):
                 s.fishBest.sunfish=21;s.fishCount=1;s.casts=1;s.released=1;
                 s.bonds.vera=12;s.shared.vera=2;s.buildings=['well'];s.album=['lanternNight'];
                 Farm.note(s,'桥上的灯已经亮了。');
+                if(s.v===3){
+                    Farm.travel(s,'garden',720,640);
+                    Garden.plant(s,'老院子','明年一起回来看。');
+                    s.pasture.cat=14;
+                }
                 Farm.validate(s);
                 // 同源还留有更早的存档和相反的音量偏好，升级应优先选择 .2。
                 localStorage.setItem(Farm.legacyKey,'{"v":1}');
@@ -257,7 +270,7 @@ def upgrade(engine, interrupted=False, from_11=False):
             p.reload(wait_until="load")
             p.wait_for_selector(".begin:enabled")
             assert p.evaluate("Farm.key")==old_key and p.evaluate("localStorage.getItem(Farm.key)")==legacy
-            assert p.evaluate("localStorage.getItem('evening-breeze.valley.save.3')===null")
+            assert p.evaluate("localStorage.getItem('evening-breeze.valley.save.5')===null")
             print(f"{engine} 升级缺图时，旧版仍可断网重开，存档逐字节保留",flush=True)
             ctx.set_offline(False)
             Upgrade.interrupted_install=False
@@ -289,28 +302,45 @@ def upgrade(engine, interrupted=False, from_11=False):
         p.close()
         observer.evaluate("()=>awaitState('activated')")
         g=Game(ctx,url,engine,844,True);p=g.p
-        assert p.evaluate("Farm.key.endsWith('.3')"), "旧页面关闭后未进入新版"
+        assert p.evaluate("Farm.key==='evening-breeze.valley.save.5'"), "旧页面关闭后未进入新版"
         assert p.evaluate("localStorage.getItem(Farm.key)===null")
         observer.close()
         check_cache(p)
         g.click("start")
-        g.until("s.v===3&&s.name==='阿禾'&&s.dog==='杏子'&&s.day===22&&s.coins===264&&s.bag.egg===13&&s.hens===4&&s.plots.length===10&&s.plots[1].watered&&s.seeds.carrot===7&&s.decor===3")
+        g.until("s.v===5&&s.name==='阿禾'&&s.dog==='杏子'&&s.day===22&&s.coins===264&&s.bag.egg===13&&s.hens===4&&s.plots.length===10&&s.plots[1].watered&&s.seeds.carrot===7&&s.decor===3")
         assert p.evaluate("key=>localStorage.getItem(key)",old_key)==legacy
         assert p.locator(".music").get_attribute("aria-label")=="开启声音"
         ctx.set_offline(True)
-        if from_11:
+        if from_13:
+            verify_13(p,legacy,g.state())
+            g.click("sound")
+            assert p.evaluate("k=>localStorage.getItem(Farm.key+'.audio')==='1'&&localStorage.getItem(k+'.audio')==='0'",old_key)
+            g.move("works")
+        if from_11 or from_12:
             before=json.loads(legacy)
             after=g.state()
             for key in before:
-                if key not in ("v","stamp","minute","plots"):
+                if key in ("bag","kept","fishBest"):
+                    for k,v in before[key].items():assert after[key][k]==v
+                elif key not in ("v","stamp","minute","plots","pace","flow","x","y"):
                     assert before[key]==after[key],key
             # 第七个地点写入后再重开，避免误判旧版 visited 长度溢出而退回 .2。
-            g.move("garden")
+            g.move("lake" if from_12 else "garden")
             g.click("sound")
-            assert p.evaluate("localStorage.getItem(Farm.key+'.audio')==='1'&&localStorage.getItem(Farm.previousKey+'.audio')==='0'")
+            assert p.evaluate("k=>localStorage.getItem(Farm.key+'.audio')==='1'&&localStorage.getItem(k+'.audio')==='0'",old_key)
         p.reload(wait_until="load");g.click("start")
         p.wait_for_selector("#world:visible")
         assert g.state()["coins"]==264 and g.state()["dog"]=="杏子"
+        assert p.evaluate("key=>localStorage.getItem(key)",old_key)==legacy
+        if from_13:
+            assert g.state()["place"]=="works"
+            g.until("Ranch.total(s)===42&&Works.ready(s)===0&&s.crown.parts.length===1&&s.warehouse.stock.wood===9")
+            assert p.locator(".music").get_attribute("aria-label")=="关闭声音"
+            assert p.evaluate("localStorage.getItem(Farm.lakeKey)===localStorage.getItem('evening-breeze.valley.save.4')")
+            print("1.3 旧鸡猪、36 只满栏动物、名字、加餐、产物、留菜、仓库、默认工具、王城工期和工场起点通过",flush=True)
+        if from_12:
+            assert g.state()["place"]=="lake" and len(g.state()["visited"])==8
+            assert g.state()["garden"]["letter"]=="明年一起回来看。" and g.state()["pasture"]["cat"]==14
         if from_11:
             assert g.state()["place"]=="garden" and len(g.state()["visited"])==7
             assert p.locator(".music").get_attribute("aria-label")=="关闭声音"
@@ -322,4 +352,5 @@ def upgrade(engine, interrupted=False, from_11=False):
 if __name__=="__main__":
     engine=sys.argv[1] if len(sys.argv)>1 else "edge"
     if "--upgrade-only" not in sys.argv:offline(engine)
-    if "--upgrade" in sys.argv or "--upgrade-only" in sys.argv:upgrade(engine, "--interrupt" in sys.argv,"--from-1.1" in sys.argv)
+    if "--upgrade" in sys.argv or "--upgrade-only" in sys.argv:
+        upgrade(engine,"--interrupt" in sys.argv,"--from-1.1" in sys.argv,"--from-1.2" in sys.argv,"--from-1.3" in sys.argv)

@@ -105,7 +105,7 @@
     coats[key]={img,ready:load(img,'assets/coats-'+key+'.webp').catch(()=>false)};
     return coats[key];
   }
-  const outfit=(s,place=s.place)=>place==='cottage'?'':Farm.season(s.day)===2?'winter':s.weather==='rain'?'rain':'';
+  const outfit=(s,place=s.place)=>place==='cottage'||place==='throne'?'':Farm.season(s.day)===2?'winter':s.weather==='rain'?'rain':'';
   function prepare(s,place){
     const id=outfit(s,place);
     if(!id||place.startsWith('fishing-'))return;

@@ -48,9 +48,25 @@
   function scene(config){
     const {shot,day,minute,rain,place,x,y,rate}=config;
     name=shot;fps=rate;ticks=0;bite=0;step=0;sounds=[];
+    if(config.estate){
+      const k=shot==='shops'?'street':place;
+      const s=shot==='farmI'?F.create('girl','艾拉','六月'):KingVisit.sample(k,F.season(day),minute);
+      Object.assign(s,{place,x,y,minute,carry:false});
+      if(shot==='waterfall')Works.start(s);
+      return s;
+    }
+    if(config.royal){
+      const s=F.validate(config.royal);
+      F.away(s,s.crown.seen+1);
+      if(!Crown.foundCity(s))throw Error('开城手续不全');
+      F.advance(s,minute-s.minute);
+      F.travel(s,place,x,y);s.carry=false;
+      if(place==='throne'){s.crown.feast=s.day;s.workshop.stock.royalcake=1}
+      return F.validate(s);
+    }
     const s=F.create('girl','小禾','六一');
     Object.assign(s,{day,minute,place,x,y,weather:rain?'rain':'sun',carry:false,
-      cleared:4,hens:3,chicks:[2,3],sty:true,pig:3,decor:3,buildings:Hearth.ids.slice(),visited:F.places.slice()});
+      yardPlots:6,cleared:4,hens:3,chicks:[2,3],sty:true,pig:3,decor:3,buildings:Hearth.ids.slice(),visited:F.places.filter(k=>!['throne','kingdom'].includes(k))});
     s.plots=['tomato','strawberry','carrot','cabbage','tomato','strawberry','strawberry','carrot','cabbage',null]
       .map(id=>id?{id,age:F.data[id].time,watered:true}:null);
     if(shot==='village'||shot==='forest'){
@@ -74,6 +90,30 @@
       s.delights=['wreath'];
     }
     hillside(s);
+    if(['tulips','sails','calves','gold','cart','avenue','fair','sparks','lastBoat'].includes(name)){
+      // 在隔离的演示存档里布景，不触碰玩家数据。主程序照常校验每个字段。
+      s.harvests=194;
+      const a=s.ranch;
+      a.slots=['windmill','inn','tower','hall','chapel','glass'];a.flag='sky';
+      for(const [j,k] of Ranch.ids.entries()){
+        a.pens[k]=3;
+        const count=name==='calves'?4:2;
+        for(let i=0;i<count;i++)a.animals.push({id:++a.serial,kind:k,name:'豆豆',born:day-(i%2?1:7),bonus:0,fed:0,last:0});
+      }
+      a.firstHen=true;s.warehouse.level=5;s.haul.level=5;
+      if(name==='cart'){s.bag.tomato=12;s.carry=true}
+      for(const k of Workshop.buildings)s.workshop.opened[k]=32;
+      for(const k of Workshop.orderIds){s.workshop.delivered[k]=4;s.workshop.last[k]=30}
+      for(const [i,k] of Terrace.ids.entries()){
+        s.terrace.picked[k]=6;s.terrace.first[k]=18;
+        for(let j=0;j<2;j++)s.terrace.rows[i][j]={id:k,day:day-13,minute:420,watered:true};
+        s.wheat.plots[i]={start:(4+2*i)*1440,tilled:(6+2*i)*1440,cuts:3,plant:{at:24*1440,id:'late',weed:true,tie:true}};
+      }
+      s.terrace.open=6;s.wheat.brought=234;s.charter=[1,13,20,27,33,37];
+      s.lake.opened=3;s.lake.work=Lake.jobs.map((v,i)=>({day:4,method:'walk',choice:[1,1,0,1][i]}));
+      if(name==='lastBoat'&&!Lake.gather(s))throw Error('湖上晚会未开始');
+      if(name==='sparks'&&!Ranch.feast(s))throw Error('城堡宴会未开始');
+    }
     return F.validate(s);
   }
   async function load(config){
@@ -88,6 +128,20 @@
     S.quiet(true);
     if(name==='hush'||name==='evenfall')S.rest('garden');
     if(name==='snowWalk')S.go(706,556);
+    if(name==='flock')S.go(498,725);
+    if(name==='alpaca')S.go(1456,684);
+    if(name==='craft')S.go(1136,689);
+    if(name==='shops'){Countryside.toggle();S.refresh();S.go(1036,637)}
+    if(name==='gate')S.go(838,604);
+    if(name==='sparkle')Countryside.celebrate();
+    if(name==='sails')S.rest('boat');
+    if(name==='tulips')S.go(1012,605);
+    if(name==='gold')S.go(801,475);
+    if(name==='cart')S.go(1008,705);
+    if(name==='avenue'){Countryside.toggle();S.refresh();S.go(1191,586)}
+    if(name==='sparks')Countryside.celebrate();
+    if(name==='calves')S.go(1147,616);
+    if(name==='king')S.go(801,565);
     if(name==='tea'||name==='petals'){
       if(!Garden.flower(s,name==='tea'))throw Error('苹果树还没开花');
       S.gardenMoment('bloom');
@@ -162,6 +216,13 @@
       if(name==='morning'&&!step&&t>1.5){S.go(1371,612);step++}
       if(name==='welcome'&&!step&&t>1.38){S.pat();step++}
       S.update(dt,still);
+      if(name==='farmI'||name==='farmIV')zoom(1.42,508,420);
+      if(name==='flock')zoom(1.71-.26*u,480+115*u,523);
+      if(name==='alpaca')zoom(1.8,1070+154*u,548);
+      if(name==='craft')zoom(1.02+.18*u,821+67*u,458);
+      if(name==='shops')zoom(1.31,686+293*u,462);
+      if(name==='gate')zoom(1.18-.18*u,800,452);
+      if(name==='dinner')zoom(1.03+.15*u,805,473);
       if(name==='porch')zoom(1.68+.34*u,380,392);
       if(name==='supper')zoom(1.64+.16*u,785,386);
       if(name==='welcome')zoom(1+.26*u,720,438);
@@ -179,6 +240,16 @@
       if(name==='snowWalk')zoom(1.04,775+55*u,443);
       if(name==='petals')zoom(1.1-.1*Math.min(1,u*1.28),818-18*u,450);
       if(name==='tea')zoom(1.07+.06*u,826,437);
+      if(name==='king')zoom(1.18-.18*u,800,502-52*u);
+      if(name==='throne')zoom(1.03+.13*u,806,464);
+      if(name==='tulips')zoom(1.12-.12*u,744+56*u,455);
+      if(name==='sails')zoom(1.67+.28*u,Countryside.boatX(t),329);
+      if(name==='calves')zoom(1.42+.28*u,668+401*u,502);
+      if(name==='gold')zoom(1.15-.15*u,800,496);
+      if(name==='cart')zoom(1.19+.24*u,906+175*u,503);
+      if(name==='avenue')zoom(1.12,715+175*u,473);
+      if(name==='fair')zoom(1.33-.33*u,815,400);
+      if(name==='lastBoat')zoom(1.11-.11*u,861,449);
       if(name==='evenfall')zoom(1.17-.17*u,820-20*u,450);
       S.draw();
     }
@@ -196,16 +267,16 @@
     }
     if(poster)return;
     // 片尾只叠片名，底下的灯会仍在照常进行。
-    if(name==='lights'&&t>=4.12){
+    if((name==='lights'||name==='lastBoat'||name==='sparkle')&&t>=3.32){
       const c=camera.getContext('2d');c.save();
       c.setTransform(camera.width/1600,0,0,camera.height/900,0,0);
-      c.globalAlpha=Math.min(1,(t-4.12)/.9);
+      c.globalAlpha=Math.min(1,(t-3.32)/.9);
       const base=c.createRadialGradient(385,244,15,385,244,318);
       base.addColorStop(0,'#182e34cf');base.addColorStop(1,'#182e3400');
       c.fillStyle=base;c.fillRect(0,0,755,632);
       c.fillStyle='#fff2c4';c.shadowBlur=14;c.shadowColor='#1d1b13';c.textAlign='center';
       c.font='bold 87px KaiTi,STKaiti,serif';c.fillText('晚 风 谷',385,246);
-      c.font='32px KaiTi,STKaiti,serif';c.fillText('溪 桥 来 信',385,307);
+      c.font='32px KaiTi,STKaiti,serif';c.fillText(name==='sparkle'?'风 车 与 炉 火':name==='lastBoat'?'湖 上 有 星 光':'溪 桥 来 信',385,307);
       c.restore();
     }
     return camera.toDataURL('image/jpeg',.967).split(',')[1];

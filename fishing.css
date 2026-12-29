@@ -9,6 +9,32 @@
 .fish-title b{letter-spacing:.07em}.fish-title small{font-weight:normal;font-size:clamp(11px,1.65vmin,15px);letter-spacing:.04em}
 .fish-book{margin-left:auto}.fish-book canvas{width:calc(var(--h)*.7);height:auto}
 .fish-top .fish-help{width:var(--h);font:700 calc(var(--h)*.55) Georgia;padding:0}
+#rodBudget{top:calc(var(--top) + var(--h) + 9px);left:var(--left);display:flex;align-items:center;gap:7px;color:#fff6d5;border:1px solid #fff4c097;background:#173937eb;padding:4px 7px 4px 12px;border-radius:20px;font-size:13px;min-height:38px}
+#rodBudget span{padding:3px 8px;border-radius:20px;color:#624a21;background:#fff1bd;font-weight:700}
+#rodBudget.full{background:#654427ed}
+#rodBudget:disabled{opacity:.95;pointer-events:none}
+#fishing[data-phase=fight] #rodBudget{display:none}
+.pier-view{border-radius:16px;padding:14px 18px;background:linear-gradient(90deg,#173b36d9,#183c397a),var(--water) center/cover;color:#fff5d3;text-align:left}
+.pier-view b{font:700 21px/1.45 var(--hand)}
+.pier-view small,.pier-grade small,.pier-grade strong{display:block;line-height:1.7}
+.pier-grade{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}
+.pier-grade>div{background:#f6e6c6;border-radius:14px;border:1px solid #ddbd85;padding:8px 3px;font-size:14px;color:#7b572f}
+.pier-grade .now{background:#e3ecc7;border-color:#4a7551;box-shadow:inset 0 0 0 1px #559365}
+.pier-grade small{font-size:12px}
+.pier-cost{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+#panel .pier-cost .row{min-height:49px;padding:4px 0}
+#panel .pier-cost canvas{width:35px;height:35px}
+@media(max-width:415px){
+  .pier-grade{gap:4px}
+  .pier-grade small{font-size:10px}
+  .pier-grade>div{font-size:13px;padding:7px 1px}
+  #panel .pier-cost .row{gap:4px}
+  #panel .pier-cost .desc{font-size:12px}
+}
+@media(max-width:350px){
+  #rodBudget{font-size:12px;padding-inline:8px;gap:5px}
+  .pier-grade{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 #castTools{inset:auto var(--right) var(--bottom) var(--left);pointer-events:none;display:flex;align-items:flex-end;justify-content:space-between}
 #bait{height:auto;min-height:var(--h);position:relative;gap:0 7px;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;line-height:1.12;padding:5px 14px 5px 8px}
 #bait canvas{width:calc(var(--h)*.82);grid-row:span 2}
@@ -49,6 +75,14 @@
 .catchText em{display:inline-block;transform:rotate(-5deg);font:600 12px/1.6 sans-serif;color:#b45635;border:1.5px solid;border-radius:5px;margin-left:9px;padding:2px 5px;vertical-align:middle}
 .catchText p{margin:10px 0 6px;font-size:clamp(15px,2.7vmin,20px);line-height:1.65}
 .catchText small{color:#896439}
+.fish-rest,.fish-value,.hook-award{display:block;margin-top:5px}
+.fish-value{font-size:14px;color:#555f38;margin:3px 0}
+#fishResult.rare-catch{background:radial-gradient(ellipse at 24% 45%,#fbd790,#fffbeb 64%);box-shadow:inset 0 0 0 2px #c79545,inset 0 0 0 6px #fff2d8,inset 0 0 0 7px #e4bb76,0 15px 55px #211a1052}
+.rare-catch .fish-value,.hook-award{color:#99421c}
+.hook-award{text-wrap:balance;font-size:14px}
+.rare-catch .catchPic{position:relative}
+.rare-catch .catchPic:before,.rare-catch .catchPic:after{position:absolute;content:'✦';font-size:29px;top:0;left:16%;color:#fffcde;text-shadow:0 1px 6px #c57c00}
+.rare-catch .catchPic:after{left:80%;top:72%;font-size:20px}
 .catchButtons{display:flex;justify-content:center;gap:7px;flex-wrap:wrap;margin:18px 0 3px}
 .catchButtons button{font-size:clamp(13px,2vmin,16px);white-space:nowrap;padding:9px 12px}
 #fishResult.emptyCast{width:min(440px,calc(100% - var(--left) - var(--right)))}
@@ -79,6 +113,7 @@
   .catchButtons button{font-size:12px;padding:7px}
 }
 @media(max-height:480px) and (orientation:landscape){
+  #rodBudget{padding:4px 9px;font-size:12px}
   #fishing{--size:88px;--h:39px}
   .fish-title{font-size:13px}
   .fish-top .fish-help{font-size:20px}
@@ -93,4 +128,18 @@
   .catchPic{max-width:36vh}
   .catchButtons{margin-top:10px}
   .catchText p{margin:5px 0}
+}
+/* 小屏把结算页放在可带回条数下方，避免升级按钮和鱼获面板互相挡住。 */
+@media(max-height:650px){
+  #fishing #fishResult{top:calc(50% + (var(--top) + var(--h) + 54px - var(--bottom)) * .5);
+    max-height:calc(100% - var(--top) - var(--h) - 54px - var(--bottom));padding:15px 18px}
+  .catchText small{font-size:13px}
+  .catchButtons{margin-top:9px}
+}
+@media(max-height:650px) and (orientation:landscape){
+  #fishing #fishResult{align-items:safe center}
+}
+@media(max-height:650px) and (orientation:portrait){
+  #fishing #fishResult{justify-content:flex-start}
+  .catchPic{max-width:24vh}
 }

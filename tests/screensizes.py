@@ -48,7 +48,7 @@ def run(g):
     g.fixture("s.coins=235699;s.day=389;s.dog='巧克力榛子酱小圆面包';s.name='小溪边上种花的人';s.minute=421;")
     for w,h in views:
         layout(w,h)
-        errors=overlaps(".music,.settings,#where,.calendar,.money,.side,.vista,#tip,.dock")
+        errors=overlaps(".music,.settings,#where,.calendar,.money,.side,.vista,#tip,.dock,#rushQuick")
         if errors:issues.append((w,h,"hud",errors))
         g.shot(f"buttons-{w}",120)
         try:hud(g)

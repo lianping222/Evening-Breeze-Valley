@@ -2,19 +2,22 @@
 (() => {
   'use strict';
 
-  const key='evening-breeze.valley.save.3',previousKey='evening-breeze.valley.save.2',legacyKey='evening-breeze.valley.save.1';
-  const places=['yard','cottage','brook','village','wood','meadow','garden'];
+  const key='evening-breeze.valley.save.5',lakeKey='evening-breeze.valley.save.4',gardenKey='evening-breeze.valley.save.3',
+    previousKey='evening-breeze.valley.save.2',legacyKey='evening-breeze.valley.save.1';
+  const places=['yard','cottage','brook','village','wood','meadow','garden','lake','ranch','terrace','wheat','kingdom','throne','works'];
   const firstCrops=['tomato','carrot','cabbage','strawberry'];
   const crops=[...firstCrops,'maize'];
   const foods={hen:['maize','grain'],pig:['carrot','maize','grain']};
   const troughSize=3;
-  const fish=['carp','trout','perch','sunfish','pike','common','catfish','minnow','crayfish','moonfish'];
+  const newFish=['chub','tench','eel','salmon','koi','sturgeon'];
+  const fish=['carp','trout','perch','sunfish','pike','common','catfish','minnow','crayfish','moonfish',...newFish];
   const supplies=['milk','flour','pork','wood','honey'];
+  const oldTime={tomato:72,carrot:42,cabbage:100,strawberry:135,maize:84};
   const data={
-    tomato:     {name:'番茄',price:4,sale:5,time:72},
-    carrot:     {name:'胡萝卜',price:2,sale:3,time:42},
-    cabbage:    {name:'卷心菜',price:5,sale:7,time:100},
-    strawberry: {name:'草莓',price:8,sale:11,time:135},
+    tomato:     {name:'番茄',price:4,sale:5,time:240},
+    carrot:     {name:'胡萝卜',price:2,sale:3,time:120},
+    cabbage:    {name:'卷心菜',price:5,sale:7,time:360},
+    strawberry: {name:'草莓',price:8,sale:11,time:720},
     egg:        {name:'鸡蛋',sale:5},
     carp:       {name:'银鲫鱼',sale:7},
     trout:      {name:'虹鳟',sale:12},
@@ -33,24 +36,35 @@
     milk:       {name:'鲜奶',price:4,sale:2},
     flour:      {name:'面粉',price:3,sale:1},
     pork:       {name:'猪排',price:12,sale:6},
-    wood:       {name:'木料',price:6,sale:3},
+    wood:       {name:'木料',price:24,sale:3},
     honey:      {name:'蜂蜜',price:6,sale:3},
     apple:      {name:'苹果',sale:5},
     daisies:    {name:'雏菊',sale:3},
     shell:      {name:'珍珠贝',sale:6},
-    maize:      {name:'甜玉米',price:3,sale:4,time:84}
+    maize:      {name:'甜玉米',price:3,sale:4,time:300},
+    chub:       {name:'溪哥鱼',sale:9},
+    tench:      {name:'绿丁鱥',sale:13},
+    eel:        {name:'银鳗',sale:24},
+    salmon:     {name:'红鲑',sale:34},
+    koi:        {name:'锦鲤',sale:88},
+    sturgeon:   {name:'金背鲟',sale:168},
+    duckEgg:    {name:'鸭蛋',sale:9}
   };
   const ids=Object.keys(data);
   const friends=['vera','otto','neighbor','angler'];
   const guestNames={vera:'薇拉',otto:'奥托',angler:'老乔'};
   const seasonNames=['夏','秋','冬','春'];
-  const seasonLength=12;
-  const dayOfSeason=day=>(day-1)%seasonLength+1;
-  const season=day=>Math.floor((day-1)/seasonLength)%4;
-  const seasonName=day=>['初','仲','暮'][Math.floor((dayOfSeason(day)-1)/4)]+seasonNames[season(day)];
+  // 保持原来的季节编号和初夏开局。七天夏、八天秋、七天冬、八天春。
+  const yearLength=30,starts=[0,7,15,22],lengths=[7,8,7,8];
+  const season=day=>{const n=(day-1)%yearLength;return n<7?0:n<15?1:n<22?2:3};
+  const seasonLength=day=>lengths[season(day)];
+  const dayOfSeason=day=>(day-1)%yearLength+1-starts[season(day)];
+  const seasonName=day=>['初','仲','暮'][Math.floor((dayOfSeason(day)-1)*3/seasonLength(day))]+seasonNames[season(day)];
+  // 老照片、写生仍按当时的季节归册。当天的天气和新记录使用新日历。
+  const historicSeason=(day,i)=>season(day)===i||Math.floor((day-1)/12)%4===i;
   const fresh=(id,age=0)=>({id,age,watered:false});
   const zero=list=>Object.fromEntries(list.map(k=>[k,0]));
-  const ripe=p=>!!p&&p.age>=data[p.id].time;
+  const ripe=p=>!!p&&p.age+1e-8>=data[p.id].time;
   const stage=p=>ripe(p)?2:p.age>=data[p.id].time*.38?1:0;
   const snow=s=>s.weather==='rain'&&season(s.day)===2;
   const skyName=s=>snow(s)?'小雪':s.weather==='rain'?'小雨':night(s)>.55?'星夜':'晴';
@@ -87,6 +101,7 @@
     if(id==='grain')return buying?[4,3,5,3,2,4][(day-1)%6]:0;
     if(!ids.includes(id))return 0;
     const item=data[id],base=buying?item.price:item.sale;
+    if(buying&&id==='wood')return 24;
     if(!base||day<=1)return base||0;
     if(buying&&id==='pork')return [12,16,9,13,10,15][(day-1)%6];
     const local=chance(day,ids.indexOf(id)+51);
@@ -107,28 +122,36 @@
   const value=s=>ids.reduce((n,id)=>n+available(s,id)*price(s,id),0);
   function reserve(s,id,n){
     if(!ids.includes(id)||!integer(n)||n>s.bag[id])return false;
-    s.kept[id]=n;return true;
+    s.kept[id]=n;window.Haul?.reconcile(s);return true;
   }
   function take(s,id,n=1){
     if(!ids.includes(id)||!integer(n)||s.bag[id]<n)return false;
-    s.bag[id]-=n;s.kept[id]=Math.min(s.kept[id],s.bag[id]);return true;
+    s.bag[id]-=n;s.kept[id]=Math.min(s.kept[id],s.bag[id]);window.Haul?.reconcile(s);return true;
   }
   const cleanName=(str,def)=>Array.from(String(str||'').replace(/[<>\u0000-\u001f\u007f-\u009f]/g,'').trim()).slice(0,10).join('')||def;
   const neighbor=s=>s.role==='boy'?'露西':'艾文';
   const friend=(s,id)=>id==='neighbor'?neighbor(s):guestNames[id];
   function create(role,name,dog){
     return {
-      v:3,role,name:cleanName(name,'小禾'),dog:cleanName(dog,'六一'),
+      v:5,role,name:cleanName(name,'小禾'),dog:cleanName(dog,'六一'),
       garden:window.Garden?.create()||{},pasture:window.Pasture?.create()||{},
-      day:1,minute:390,weather:'sun',pace:1,flow:true,stamp:0,
+      lake:window.Lake?.restore()||{},stars:window.Stargaze?.restore()||{},
+      works:window.Works?.create()||{},gear:window.Gear?.create()||{},ledger:window.Ledger?.create()||{},
+      trail:window.Trail?.create()||{},yearbook:window.Yearbook?.create()||{},requests:window.Requests?.create()||{},
+      caravan:window.Caravan?.create()||{},puzzle:window.Puzzle?.create()||{},crown:window.Crown?.create()||{},
+      hopes:window.Hopes?.create()||{},tiers:window.Tiers?.create()||{},
+      rush:window.Rush?.create()||{},charter:[],warehouse:window.Warehouse?.create()||{},haul:window.Haul?.create()||{},
+      wheat:window.Wheat?.create()||{},
+      ranch:window.Ranch?.create()||{},terrace:window.Terrace?.create()||{},workshop:window.Workshop?.create()||{},
+      day:1,minute:390,weather:'sun',pace:.05,flow:true,stamp:0,
       coins:20,seeds:{tomato:3,carrot:3,cabbage:2,strawberry:1,maize:2},bag:zero(ids),
       granary:{stock:2,hen:[],pig:[],henMeal:'',pigMeal:'',found:0},
-      plots:[fresh('tomato',72),null,fresh('carrot',22),null,fresh('cabbage',18),null,null,null,null,null],
+      yardPlots:3,plots:[fresh('tomato',data.tomato.time),null,fresh('carrot',75),null,null,null,null,null,null,null],
       eggs:3,hens:2,chicks:[],fed:false,pet:0,seen:0,harvests:0,sold:0,decor:0,
       place:'cottage',x:868,y:672,visited:['cottage'],
       // 田垄、畜舍和林中拾物。
       cleared:0,sty:false,pig:0,dug:false,finds:[],fishCount:0,fishToday:0,fishBest:zero(fish),
-      casts:0,escapes:0,released:0,fishingBook:[],kept:zero(ids),bait:'worm',
+      piers:{dock:1,bridge:1,pool:1},rodDay:{dock:0,bridge:0,pool:0},casts:0,escapes:0,released:0,fishingBook:[],kept:zero(ids),bait:'worm',
       recipes:[],meals:0,full:0,diary:[],album:[],keepsakes:[0,0,0,0],
       chatted:[],bonds:zero(friends),favors:[],dogFound:false,
       picked:0,lettersRead:[],flags:[],favoriteDish:'',giving:0,
@@ -150,7 +173,7 @@
   const mark=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,50}$/.test(v)&&!Object.hasOwn(Object.prototype,v);
   // 全量重建对象以排除导入文件的额外键。兼容原始 v1 的 6 格菜地与 5 类物品。
   function validate(raw){
-    requireValid(raw&&[1,2,3].includes(raw.v)&&['boy','girl'].includes(raw.role));
+    requireValid(raw&&[1,2,3,4,5].includes(raw.v)&&['boy','girl'].includes(raw.role));
     requireValid(typeof raw.name==='string'&&typeof raw.dog==='string');
     const old=raw.v===1,s=create(raw.role,raw.name,raw.dog);
     const scalar=['day','coins','eggs','hens','pet','seen','harvests','sold','decor'];
@@ -167,7 +190,7 @@
     }
     // 旧试玩档没有玉米和食槽。只给完整旧结构补初始种子和口粮，避免把新档缺项当成赠送。
     const previous=old||raw.v===2&&raw.granary===undefined&&raw.seeds?.maize===undefined&&raw.bag?.maize===undefined&&raw.kept?.maize===undefined;
-    const items=previous?ids.filter(k=>k!=='maize'):ids;
+    const items=ids.filter(k=>(raw.v>=5||k!=='duckEgg')&&(!previous||k!=='maize')&&(raw.v>=4||!newFish.includes(k)));
     Object.assign(s.seeds,numbers(previous?firstCrops:crops,raw.seeds));
     Object.assign(s.bag,numbers(old?[...firstCrops,'egg']:items,raw.bag));
     if(previous)s.granary.henMeal=s.fed?'grain':'';
@@ -181,33 +204,49 @@
         s.granary[key]=box[key];
       }
       requireValid(!!box.henMeal===s.fed);
-      requireValid(s.pig||!box.pigMeal&&!box.pig.length&&!box.found);
+      requireValid(s.pig||raw.v>=5&&s.sty||!box.pigMeal&&!box.pig.length&&!box.found);
     }
+    s.yardPlots=raw.v<4?6:raw.yardPlots;
+    requireValid(integer(s.yardPlots)&&s.yardPlots>=3&&s.yardPlots<=6);
     requireValid(Array.isArray(raw.plots)&&raw.plots.length===(old?6:10));
     for(const [i,p] of raw.plots.entries()){
       if(p===null){s.plots[i]=null;continue}
-      requireValid(p&&(previous?firstCrops:crops).includes(p.id)&&Number.isFinite(p.age)&&p.age>=0&&typeof p.watered==='boolean'&&i<6+s.cleared);
-      s.plots[i]={id:p.id,age:Math.min(p.age,data[p.id].time),watered:p.watered};
+      requireValid(p&&(previous?firstCrops:crops).includes(p.id)&&Number.isFinite(p.age)&&p.age>=0&&typeof p.watered==='boolean'&&(i<s.yardPlots||i>=6&&i<6+s.cleared));
+      // 按原来的成熟比例迁移。已经能收的菜不能倒退回幼苗。
+      const maturity=data[p.id].time;
+      s.plots[i]={id:p.id,age:Math.min(maturity,raw.v<4?p.age/oldTime[p.id]*maturity:p.age),watered:p.watered};
     }
     if(old){
       s.place='yard';s.visited=['yard'];s.flags.push('v1');
+      window.Works?.start(s);window.Ledger?.start(s);
       return s;
     }
-    requireValid(places.includes(raw.place)&&[.5,1,2].includes(raw.pace));
-    s.place=raw.place;s.pace=raw.pace;
-    requireValid(Number.isSafeInteger(raw.stamp)&&raw.stamp>=0);s.stamp=raw.stamp;
+    requireValid(places.includes(raw.place)&&[.05,.5,1,2].includes(raw.pace));
+    if(raw.v<4)requireValid(![raw.place,...(Array.isArray(raw.visited)?raw.visited:[])].some(k=>k==='kingdom'||k==='throne'));
+    s.place=raw.place;s.pace=.05;s.flow=true;
+    requireValid(Number.isSafeInteger(raw.stamp)&&raw.stamp>=0);s.stamp=raw.v<4&&!raw.flow?0:raw.stamp;
     s.visited=arr(raw.visited,k=>places.includes(k),places.length);
     requireValid(new Set(s.visited).size===s.visited.length);
+    if(s.place==='lake')addOnce(s.visited,s.place);
     s.chicks=arr(raw.chicks,n=>[1,2,3].includes(n),5-s.hens);
-    s.fishBest=numbers(fish,raw.fishBest,1000);
+    Object.assign(s.fishBest,numbers(raw.v<4?fish.filter(k=>!newFish.includes(k)):fish,raw.fishBest,1000));
+    if(raw.v>=5){
+      const spots=['dock','bridge','pool'];
+      s.piers=numbers(spots,raw.piers,4);
+      s.rodDay=numbers(spots,raw.rodDay,16);
+      for(const k of spots)requireValid(s.piers[k]>=1&&s.rodDay[k]<=[5,8,12,16][s.piers[k]-1]);
+    }
     Object.assign(s.kept,numbers(items,raw.kept));
     requireValid(ids.every(id=>s.kept[id]<=s.bag[id]));
     requireValid(['worm','corn','fly','lure'].includes(raw.bait));s.bait=raw.bait;
     s.fishingBook=arr(raw.fishingBook,r=>r&&fish.includes(r.id)&&integer(r.day)&&r.day>=1&&r.day<=s.day&&integer(r.cm)&&r.cm>0&&r.cm<=s.fishBest[r.id]&&
       ['dock','pool','bridge'].includes(r.spot)&&typeof r.kept==='boolean'&&integer(r.g)&&r.g>0,16)
       .map(({id,day,cm,spot,kept,g})=>({id,day,cm,spot,kept,g}));
-    if(raw.v===3||raw.keepsakes!==undefined){
-      s.keepsakes=arr(raw.keepsakes,(day,i)=>integer(day)&&(!day||day<=s.day&&season(day)===i),4);
+    // 1.3 旧记录按抛竿次数计。迁入时只从当天保留的渔获中恢复额度。
+    if(raw.v===4)for(const f of s.fishingBook)if(f.kept&&f.day===s.day)
+      s.rodDay[f.spot]=Math.min(5,s.rodDay[f.spot]+1);
+    if(raw.v>=3||raw.keepsakes!==undefined){
+      s.keepsakes=arr(raw.keepsakes,(day,i)=>integer(day)&&(!day||day<=s.day&&historicSeason(day,i)),4);
       requireValid(s.keepsakes.length===4);
     }
     s.bonds=numbers(friends,raw.bonds);
@@ -231,7 +270,7 @@
     s.diary=arr(raw.diary,r=>r&&integer(r.day)&&r.day>=1&&r.day<=s.day&&Number.isFinite(r.minute)&&r.minute>=0&&r.minute<1440&&
       places.includes(r.place)&&typeof r.text==='string'&&r.text.length<=160,48)
       .map(({day,minute,place,text})=>({day,minute,place,text}));
-    if(raw.v===3){
+    if(raw.v>=3){
       requireValid(raw.garden&&raw.pasture);
       if(window.Garden){
         s.garden=window.Garden.validate(raw.garden,s.day);
@@ -245,6 +284,51 @@
       if(window.Pasture)s.pasture=window.Pasture.validate(raw.pasture,s.day);
       else requireValid(!Object.keys(raw.pasture).length);
     }
+    if(raw.v>=4){
+      requireValid(raw.lake&&raw.stars&&raw.ranch&&raw.terrace&&raw.workshop&&raw.wheat);
+      if(window.Stargaze)s.stars=window.Stargaze.restore(raw.stars);
+      if(window.Lake){
+        s.lake=window.Lake.restore(raw.lake,s.day);
+        requireValid(window.Lake.consistent(s));
+      }
+      if(window.Ranch){
+        s.ranch=window.Ranch.validate(raw.ranch,s.day);
+        requireValid(s.ranch.host!==s.day||s.place==='ranch'&&!s.guest&&s.festivalDay!==s.day);
+      }
+      if(window.Terrace)s.terrace=window.Terrace.validate(raw.terrace,s.day,s.minute);
+      if(window.Wheat)s.wheat=window.Wheat.validate(raw.wheat,s);
+      if(window.Workshop)s.workshop=window.Workshop.validate(raw.workshop,s);
+      if(window.Tiers)s.tiers=window.Tiers.validate(raw.tiers,s);
+      if(window.Rush)s.rush=window.Rush.validate(raw.rush);
+      if(window.Charter)s.charter=window.Charter.validate(raw.charter,s);
+      if(window.Haul)s.haul=window.Haul.validate(raw.haul,s);
+      if(window.Warehouse)requireValid(raw.warehouse);
+      if(window.Warehouse){
+        const box=raw.warehouse;
+        requireValid(box.stock&&box.carry);
+        s.warehouse=window.Warehouse.validate(raw.v===4?{...box,stock:{...box.stock,duckEgg:0},carry:{...box.carry,duckEgg:0}}:box,s);
+      }
+      if(raw.v>=5){
+        if(window.Works)s.works=window.Works.validate(raw.works,s);
+        if(window.Gear)s.gear=window.Gear.validate(raw.gear,s);
+        if(window.Ledger)s.ledger=window.Ledger.validate(raw.ledger,s);
+      }
+      if(window.Hopes)s.hopes=window.Hopes.validate(raw.hopes,s);
+      if(window.Caravan)s.caravan=window.Caravan.validate(raw.caravan,s);
+      if(window.Puzzle)s.puzzle=window.Puzzle.validate(raw.puzzle,s);
+      if(window.Crown)s.crown=window.Crown.validate(raw.crown,s);
+      if(window.Requests)s.requests=window.Requests.validate(raw.requests,s);
+      if(window.Trail)s.trail=window.Trail.validate(raw.trail,s);
+      if(window.Yearbook)s.yearbook=window.Yearbook.validate(raw.yearbook,s);
+    }
+    if(raw.v<5){
+      window.Works?.start(s);window.Ledger?.start(s);
+      if(s.ranch?.pens){
+        if(s.sty&&!s.ranch.pens.pig)s.ranch.pens.pig=1;
+        if(s.ranch.pens.pig)s.sty=true;
+      }
+    }
+    if(raw.v<4&&window.Haul&&s.place==='village')window.Haul.depart(s,'',s.place);
     return s;
   }
   function note(s,text){
@@ -259,8 +343,13 @@
   }
   function travel(s,place,x,y){
     if(!places.includes(place))return false;
+    if((place==='kingdom'||place==='throne')&&!window.Crown?.found(s))return false;
+    if(s.place==='throne'&&place!=='throne'&&s.crown.feast)s.crown.feast=0;
     if(s.place==='garden'&&place!=='garden'&&s.garden.host)s.garden.host=0;
-    s.place=place;s.x=x;s.y=y;
+    if(s.place==='lake'&&place!=='lake'&&s.lake.host)s.lake.host=0;
+    if(s.place==='ranch'&&place!=='ranch'&&s.ranch.host)s.ranch.host=0;
+    const from=s.place;
+    s.place=place;s.x=x;s.y=y;window.Haul?.depart(s,from,place);
     addOnce(s.visited,place);
     return true;
   }
@@ -277,37 +366,55 @@
     for(const days of s.chicks)if(days<=n){
       s.hens++;s.eggs+=n-days;
     }
+    s.eggs=Math.min(s.eggs,100000000);
     s.chicks=s.chicks.map(d=>d-n).filter(d=>d>0);
-    s.day+=n;s.weather=forecast(s.day);
+    window.Ledger?.turnDay(s,n);
+    s.day+=n;s.weather=forecast(s.day);window.Haul?.morning(s);
     s.yesterday=n===1?s.menu.slice(-8):[];s.menu=[];
     s.mood=Math.round(60+(s.mood-60)*.56**n);
     s.guest='';s.hiddenGift=false;s.seedParcel=false;s.pickedHoney=false;s.dayJoy=[];
+    s.rodDay={dock:0,bridge:0,pool:0};
     s.dug=false;s.fishToday=0;s.dogFound=false;
     if(s.pig)s.pig=Math.min(4,s.pig+n);
     for(const k of ['finds','chatted','favors'])s[k]=[];
-    for(const p of s.plots)if(p)p.age=data[p.id].time;
   }
   function newDay(s){
-    rollDay(s);s.minute=390;
+    advance(s,1440-s.minute+390);
   }
   function advance(s,minutes){
     if(!(minutes>0)||!Number.isFinite(minutes))return 0;
     const total=s.minute+minutes,count=Math.floor(total/1440);
     s.minute=total%1440;
-    if(count)rollDay(s,count);
+    if(count){
+      // 午夜前播的菜只长实际经过的几分钟。跨过整天时普通作物都已成熟。
+      grow(s,minutes-s.minute);
+      rollDay(s,count);
+      grow(s,s.minute);
+    }
     else grow(s,minutes);
+    window.Friends?.closeAtDawn(s,minutes);
     return count;
   }
-  function tick(s,dt){return advance(s,dt*s.pace)}
-  // 游玩中默认 1 秒过 1 分钟。离开后按现实钟表走，不会几小时就跳过一个季节。
+  // 一个谷中日固定为现实八小时。移动、动画和小游戏使用各自的帧时间。
+  const minuteMs=20000,dayMs=minuteMs*1440;
+  function tick(s,dt){return advance(s,dt*1000/minuteMs)}
+  const until=(s,m)=>(m-s.minute+1440)%1440;
+  function realTime(minutes){
+    const seconds=Math.max(0,Math.ceil(minutes*minuteMs/1000));
+    if(seconds<60)return seconds+' 秒';
+    const n=Math.ceil(seconds/60),d=Math.floor(n/1440),h=Math.floor(n%1440/60),m=n%60;
+    return '约 '+[d?d+' 天':'',h?h+' 小时':'',m?m+' 分':''].filter(Boolean).join(' ');
+  }
+  // 菜单、后台和关闭再打开都使用同一时间差。系统钟回拨时不重复补算。
   function away(s,now=Date.now()){
-    const elapsed=s.stamp&&s.flow?Math.max(0,Math.min(525600,(now-s.stamp)/60000)):0;
-    s.stamp=now;
+    window.Crown?.clock(s,now);
+    const elapsed=s.stamp?Math.max(0,Math.min(525600,(now-s.stamp)/minuteMs)):0;
+    s.stamp=Math.max(now,s.stamp);
     const days=advance(s,elapsed);
     return {elapsed,days};
   }
   function plant(s,i,id){
-    if(!Number.isInteger(i)||i<0||i>=6+s.cleared||!crops.includes(id)||s.seeds[id]<1||s.plots[i]!==null)return false;
+    if(!Number.isInteger(i)||i<0||i>=s.yardPlots&&i<6||i>=6+s.cleared||!crops.includes(id)||s.seeds[id]<1||s.plots[i]!==null)return false;
     s.plots[i]=fresh(id);s.seeds[id]--;s.seen=1;
     if(s.weather==='rain')s.plots[i].watered=true;
     record(s,'plant','把第一粒种子埋进了土里。');
@@ -318,7 +425,9 @@
     if(!p||!Number.isInteger(i))return;
     if(ripe(p)){
       const bonus=s.full>0?1:0;
+      if(!integer(s.bag[p.id]+2+bonus)||!integer(s.harvests+1))return 'full';
       s.bag[p.id]+=2+bonus;s.full-=bonus;s.harvests++;s.plots[i]=null;
+      window.Ledger?.harvest(s,{[p.id]:2+bonus});
       record(s,'firstHarvest','收下了第一篮'+data[p.id].name+'。');
       return 'harvest';
     }
@@ -333,25 +442,36 @@
       if(!integer(s.granary.stock+count))return false;
       s.coins-=cost;s.granary.stock+=count;return true;
     }
-    s.coins-=cost;(crops.includes(id)?s.seeds:s.bag)[id]+=count;
+    if(id==='wood'&&window.Ledger&&s.place==='village'&&[1,5,10].includes(count))return window.Ledger.buy(s,id,count);
+    const box=crops.includes(id)?s.seeds:s.bag;
+    if(!integer(box[id]+count))return false;
+    s.coins-=cost;box[id]+=count;
+    if(id==='wood'&&window.Ledger)window.Ledger.observe(s).imports+=cost;
     if(crops.includes(id))s.seedParcel=true;
     return true;
   }
   function sell(s,id,count){
     const list=id==='all'?ids:ids.includes(id)?[id]:[];
     if(count!==undefined&&(!integer(count)||count===0||count>available(s,id)||id==='all'))return 0;
-    let v=0;
-    for(const k of list){
-      const n=count??available(s,k);
-      v+=price(s,k)*n;s.bag[k]-=n;
-    }
-    s.coins+=v;s.sold+=v;
+    const v=list.reduce((n,k)=>n+price(s,k)*(count??available(s,k)),0);
+    if(!integer(s.coins+v)||!integer(s.sold+v))return 0;
+    for(const k of list)s.bag[k]-=count??available(s,k);
+    s.coins+=v;s.sold+=v;window.Haul?.reconcile(s);
+    if(v)window.Ledger?.sale(s,id,count??0,v);
     if(v)record(s,'trade','把家里的收成带去卖，换回了 '+v+' 枚金币。');
     return v;
   }
-  function collect(s){const n=s.eggs;s.bag.egg+=n;s.eggs=0;return n}
+  function collect(s){
+    const family=window.Ranch&&s.place==='ranch'?window.Ranch.collectAll(s,'hen'):null;
+    const n=Math.min(100000000-s.bag.egg,s.eggs);s.bag.egg+=n;s.eggs-=n;
+    if(n)window.Ledger?.harvest(s,{egg:n});
+    return n+(family?.egg||0);
+  }
+  const hasPig=s=>!!s.pig||!!window.Ranch?.hasPig(s);
+  const laying=(s,days=0)=>s.hens+s.chicks.filter(left=>left<=days).length+
+    (window.Ranch?.herd(s,'hen').filter(a=>s.day+days-a.born+a.bonus>=window.Ranch.animals.hen.days).length||0);
   const foodCount=(s,id)=>id==='grain'?s.granary.stock:ids.includes(id)?available(s,id):0;
-  const accepts=(s,who,id)=> (who==='hen'||who==='pig'&&s.pig>0)&&foods[who].includes(id);
+  const accepts=(s,who,id)=> (who==='hen'||who==='pig'&&hasPig(s))&&foods[who].includes(id);
   // 喂食只用粮袋和可带走的收成。留给厨房的菜、钱和种子都不能动。
   function takeFood(s,who,id){
     if(!accepts(s,who,id)||!foodCount(s,id))return false;
@@ -360,15 +480,15 @@
     return true;
   }
   function rewardMeal(s,who,id,hens){
-    if(who==='hen')s.eggs+=hens+Number(id==='maize');
-    else s.granary.found+=id==='carrot'?2:1;
+    if(who==='hen')s.eggs=Math.min(100000000,s.eggs+hens+Number(id==='maize'));
+    else s.granary.found=Math.min(100000000,s.granary.found+(id==='carrot'?2:1));
   }
   function feed(s,who='hen',id='grain'){
     const key=who+'Meal';
     if(s.granary[key]||!takeFood(s,who,id))return false;
     s.granary[key]=id;
     if(who==='hen')s.fed=true;
-    rewardMeal(s,who,id,s.hens);
+    rewardMeal(s,who,id,laying(s));
     if(id!=='grain')record(s,'handFed','把自己种的'+data[id].name+'分给了'+(who==='hen'?'鸡群。':'小猪。'));
     return true;
   }
@@ -388,9 +508,10 @@
     // 只消耗玩家提前放进食槽的几份。逐顿计算当时已长大的母鸡数，离线跨日结果相同。
     const box=s.granary;
     for(const who of ['hen','pig']){
+      if(who==='pig'&&!hasPig(s)){box.pigMeal='';continue}
       const eaten=box[who].splice(0,days);
       box[who+'Meal']=eaten[days-1]||'';
-      eaten.forEach((id,i)=>rewardMeal(s,who,id,s.hens+s.chicks.filter(left=>left<=i+1).length));
+      eaten.forEach((id,i)=>rewardMeal(s,who,id,laying(s,i+1)));
     }
     s.fed=!!box.henMeal;
   }
@@ -401,17 +522,36 @@
     if(baby)record(s,'chick','一只毛茸茸的小鸡跟着母鸡回家了。');
     return true;
   }
-  function clearField(s){
-    if(s.cleared>=4)return false;
-    // 自己慢慢翻土，不用花钱或等到指定日期。
-    s.cleared++;
-    record(s,'field','把屋后的荒地翻成了第一块小菜畦。');
+  // 先翻小院或先去屋后都可以。熟练度累计计算，不扣掉已经收过的菜。
+  const land={
+    yard:[[1,0,0],[4,12,2],[9,35,3]],
+    meadow:[[1,0,0],[8,35,3],[18,78,5],[36,145,9]]
+  };
+  function fieldCost(s,place=s.place){
+    const spec=place==='yard'?land.yard[s.yardPlots-3]:place==='meadow'?land.meadow[s.cleared]:null;
+    if(!spec)return null;
+    const [harvests,coins,wood]=spec;
+    return {harvests,coins,wood};
+  }
+  function canClear(s,place=s.place){
+    const need=fieldCost(s,place);
+    return !!need&&s.harvests>=need.harvests&&s.coins>=need.coins&&available(s,'wood')>=need.wood;
+  }
+  function clearField(s,place=s.place){
+    if(s.place!==place||!canClear(s,place))return false;
+    const {coins,wood}=fieldCost(s,place);
+    if(wood&&!take(s,'wood',wood))return false;
+    s.coins-=coins;
+    if(place==='yard')s.yardPlots++;else s.cleared++;
+    record(s,'field','第一次亲手翻好了一畦新地。');
+    note(s,(place==='yard'?'院里':'屋后')+'又开了一畦地。现在有 '+(s.yardPlots+s.cleared)+' 畦了。');
     return true;
   }
   function build(s){
     if(s.sty||s.coins<25||available(s,'wood')<3)return false;
     s.coins-=25;take(s,'wood',3);s.sty=true;
-    record(s,'sty','在屋后的草坡搭起了一个小猪窝。');return true;
+    if(s.ranch.pens)s.ranch.pens.pig=Math.max(s.ranch.pens.pig,1);
+    record(s,'sty','在牧场搭起了一个小猪窝。');return true;
   }
   function bringPig(s){
     if(!s.sty||s.pig||s.coins<22)return false;
@@ -419,16 +559,27 @@
     record(s,'pig','给小猪铺好了干草。它把耳朵贴在草堆上，听见了什么呢？');return true;
   }
   function dig(s){
-    const extra=s.granary.found;
-    if(!s.pig||s.dug&&!extra)return false;
-    const k=s.dug||s.pig===1?'mushroom':'truffle';
-    if(!s.dug)s.bag[k]++;
-    s.dug=true;s.bag.mushroom+=extra;s.granary.found=0;
+    const herd=window.Ranch&&s.place==='ranch'?window.Ranch.herd(s,'pig'):[];
+    const ripe=herd.filter(a=>window.Ranch.available(s,a)>0);
+    const extra=s.granary.found,base=!!s.pig&&!s.dug;
+    let mushrooms=extra+Number(base&&s.pig===1),truffles=Number(base&&s.pig>1);
+    for(const a of ripe){
+      const n=window.Ranch.available(s,a);
+      const lucky=s.day-a.born>=7&&chance(s.day,a.id+177)<.25;
+      mushrooms+=n-Number(lucky);truffles+=Number(lucky);
+    }
+    if(!(mushrooms+truffles)||!integer(s.bag.truffle+truffles)||!integer(s.bag.mushroom+mushrooms))return false;
+    for(const a of ripe)window.Ranch.picked(s,a);
+    s.bag.truffle+=truffles;s.bag.mushroom+=mushrooms;
+    window.Ledger?.harvest(s,{mushroom:mushrooms,truffle:truffles});
+    if(base)s.dug=true;
+    s.granary.found=0;
+    const k=truffles?'truffle':'mushroom';
     record(s,'dig','小猪用鼻尖拱开松土，下面藏着一颗'+data[k].name+'。');
     return k;
   }
-  window.Farm={key,previousKey,legacyKey,places,data,ids,crops,fish,supplies,friends,friend,neighbor,addOnce,note,record,
-    season,seasonLength,dayOfSeason,seasonName,skyFor,skyName,snow,dawn,dusk,forecast,trading,isFair,marketSpecial,chance,
+  window.Farm={key,lakeKey,gardenKey,laying,hasPig,previousKey,legacyKey,places,data,ids,crops,fish,supplies,friends,friend,neighbor,addOnce,note,record,
+    minuteMs,dayMs,realTime,until,season,historicSeason,yearLength,seasonLength,dayOfSeason,seasonName,skyFor,skyName,snow,dawn,dusk,forecast,trading,isFair,marketSpecial,chance,
     create,validate,cleanName,ripe,stage,hour,clock,night,roosting,tick,advance,newDay,away,travel,plant,buy,tend,sell,quote,price,priceIn,value,available,take,reserve,
-    foods,troughSize,foodCount,feed,setAside,takeBack,collect,adopt,clearField,build,bringPig,dig};
+    foods,troughSize,foodCount,feed,setAside,takeBack,collect,adopt,fieldCost,canClear,clearField,build,bringPig,dig};
 })();

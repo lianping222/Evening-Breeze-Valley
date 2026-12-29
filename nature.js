@@ -47,7 +47,7 @@
 
   function mix() {
     const t = ctx.currentTime;
-    const room=place==='cottage', water=place==='water'||place==='brook'||place==='wood';
+    const room=place==='cottage', water=place==='works'||place==='lake'||place==='water'||place==='brook'||place==='wood';
     grass.setTargetAtTime((room?.011:.044) * breeze * (1 - night * 0.48), t, 1.05);
     creek.setTargetAtTime((room?.003:water?.046:.019) * (1 - night * 0.25), t, 0.7);
     rain.setTargetAtTime(wet ? (room?.019:.045) * (0.8 + breeze * 0.2) : 0, t, 0.5);

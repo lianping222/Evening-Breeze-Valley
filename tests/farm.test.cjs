@@ -11,7 +11,7 @@ test('每种作物只要播种就能收获，过夜不丢失',()=>{
   const s=make();
   assert.ok(f.plant(s,1,id));
   assert.equal(f.plant(s,1,id),false);
-  f.tick(s,f.data[id].time);
+  f.advance(s,f.data[id].time);
   assert.equal(f.stage(s.plots[1]),2);
   f.newDay(s);f.newDay(s);
   assert.equal(f.tend(s,1),'harvest');assert.equal(s.bag[id],2);
@@ -23,10 +23,10 @@ test('每种作物只要播种就能收获，过夜不丢失',()=>{
 });
 test('浇水和雨天可以提早成熟，不能重复收获',()=>{
  for(const wet of [true,false]){
-  const s=make(); f.plant(s,3,'tomato');
+  const s=make(); f.plant(s,1,'tomato');
   if(wet)s.weather='rain';
-  else {assert.equal(f.tend(s,3),'water');assert.equal(f.tend(s,3),'growing')}
-  f.tick(s,36);assert.equal(f.tend(s,3),'harvest');assert.equal(s.bag.tomato,2);
+  else {assert.equal(f.tend(s,1),'water');assert.equal(f.tend(s,1),'growing')}
+  f.advance(s,109);assert.ok(!f.ripe(s.plots[1]));f.advance(s,1);assert.equal(f.tend(s,1),'harvest');assert.equal(s.bag.tomato,2);
  }
 });
 test('鸡窝超过30枚、反复喂食和过夜时不扣减原有的蛋',()=>{
@@ -38,12 +38,12 @@ test('鸡窝超过30枚、反复喂食和过夜时不扣减原有的蛋',()=>{
 });
 test('花光钱仍可从鸡窝起步，种子和金币不会透支',()=>{
  const s=make();s.coins=0;s.seeds.carrot=0;s.eggs=2;
- assert.equal(f.buy(s,'carrot'),false);assert.equal(f.plant(s,3,'carrot'),false);
- f.collect(s);f.sell(s,'egg');assert.ok(f.buy(s,'carrot'));assert.ok(f.plant(s,3,'carrot'));
+ assert.equal(f.buy(s,'carrot'),false);assert.equal(f.plant(s,1,'carrot'),false);
+ f.collect(s);f.sell(s,'egg');assert.ok(f.buy(s,'carrot'));assert.ok(f.plant(s,1,'carrot'));
  assert.equal(s.coins,8);assert.equal(s.seeds.carrot,0);
 });
 test('角色、六一、农田存档正确，坏档不会被当成新档',()=>{
- const s=make();f.plant(s,1,'strawberry');f.tick(s,30);
+ const s=make();f.plant(s,1,'strawberry');f.advance(s,30);
  assert.deepEqual(f.validate(JSON.parse(JSON.stringify(s))),s);
  for(const bad of [{plots:[]},{role:'foo'},{coins:-1},{x:Infinity},{hens:7},{v:99},{day:0},{seeds:{}}]){
   assert.throws(()=>f.validate({...s,...bad}));
@@ -53,7 +53,7 @@ test('角色、六一、农田存档正确，坏档不会被当成新档',()=>{
 test('第一口粮来自家里、菜地或当天的杂货摊。整篓卖出、留给厨房和再喂一次都不能扣错',()=>{
  const s=make(),box=s.granary;
  assert.equal(s.seeds.maize,2);assert.equal(box.stock,2);
- assert.ok(f.plant(s,1,'maize'));f.tick(s,84);assert.equal(f.tend(s,1),'harvest');
+ assert.ok(f.plant(s,1,'maize'));f.advance(s,299);assert.ok(!f.ripe(s.plots[1]));f.advance(s,1);assert.equal(f.tend(s,1),'harvest');
  assert.equal(s.bag.maize,2);
  assert.ok(f.reserve(s,'maize',1));
  assert.equal(f.feed(s,'pig','maize'),false);
@@ -109,7 +109,7 @@ test('两个食槽各能留三顿，先放先吃。雏鸡长大、跨季和离�
  for(const days of [1,2,3,4,15,365]){
   const normal=f.validate(old),jump=f.validate(old);
   for(let i=0;i<days;i++)f.newDay(normal);
-  jump.stamp=17;f.away(jump,17+86400000*days);jump.stamp=normal.stamp;
+  jump.stamp=17;f.away(jump,17+f.dayMs*days);jump.stamp=normal.stamp;
   assert.deepEqual(jump,normal);
   assert.equal(jump.fed,days<=3);
   assert.equal(jump.granary.found,Math.min(4,days+1));

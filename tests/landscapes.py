@@ -6,20 +6,20 @@ def view(g, label):
     g.click("view");g.shot(label, 1650);g.click("leaveView")
 
 def prepared(day, minute, wet=False):
-    return f"""s.day={day};s.minute={minute};s.pace=.5;s.weather='{"rain" if wet else "sun"}';
+    return f"""s.day={day};s.minute={minute};s.yardPlots=6;s.weather='{"rain" if wet else "sun"}';
        s.coins=148;s.bag.tomato=3;s.bag.egg=2;s.seeds.carrot=4;s.bag.carrot=4;
        s.hens=3;s.chicks=[2,3];s.sty=true;s.pig=3;s.decor=3;s.cleared=3;
        s.buildings=Hearth.ids.slice();s.flags.push('bridgeLights');
        s.plots=['tomato','strawberry','carrot','cabbage','tomato','strawberry','strawberry','carrot','cabbage',null]
        .map((id,i)=>id?{{id,age:i===7?30:Farm.data[id].time,watered:true}}:null);
-       s.harvests=18;s.sold=22;s.visited=Farm.places.slice();s.lettersRead=['welcome','rain','hammer','fair'];"""
+       s.harvests=18;s.sold=22;s.visited=Farm.places.filter(k=>!['throne','kingdom'].includes(k));s.lettersRead=['welcome','rain','hammer','fair'];"""
 
 def play(g):
     p,click,until=g.p,g.click,g.until
     g.shot("cover",750)
     # 条件相同，仅季节、天气和时辰不同。
     for day,minute,wet,name in [(1,1052,False,"summer"),(14,785,False,"autumn"),
-                                (27,519,True,"winter"),(39,675,False,"spring")]:
+                                (18,519,True,"winter"),(24,675,False,"spring")]:
         g.fixture(prepared(day,minute,wet))
         g.shot(name+"-inside",560)
         g.move("yard")
@@ -44,21 +44,27 @@ def play(g):
         g.shot(name+"-forest",590)
         g.move("garden")
         g.shot(name+"-garden",590)
+        for site in ("terrace","wheat","ranch","lake","works"):
+            g.move(site);g.shot(name+"-"+site)
+            assert p.evaluate("""()=>{
+              const s=JSON.parse(localStorage.getItem(Farm.key)),i=Air.imageFor(s);
+              return i.complete&&i.naturalWidth>1400&&i.src.endsWith(s.place+['','-autumn','-winter','-spring'][Farm.season(s.day)]+'.webp');
+            }""")
         g.move("village")
         g.shot(name+"-square",640)
         g.move("brook")
         g.shot(name+"-stream",530)
         assert p.evaluate("()=>{const s=JSON.parse(localStorage.getItem(Farm.key));return Farm.validate(s).day===s.day}")
-        if day==27:
-            click("weather");click("waitUntil","1245")
+        if day==18:
+            g.elapse(1246-g.state()["minute"])
             g.move("yard");view(g,"snowNight")
-        print(f"{name} 七个地点、角色、建筑、动物与天气通过",flush=True)
+        print(f"{name} 十二个地点、角色、建筑、动物与天气通过",flush=True)
     g.fixture(prepared(3,610,True)+"s.role='boy';s.outing=3;")
     g.move("brook");g.shot("rain-coat")
     g.move("yard");g.shot("rain-boy",1250)
     click("weather");g.raw("summary:visible");click("sky","sun")
     until("s.weather==='sun'")
-    click("weather");click("waitUntil","1245")
+    g.elapse(1246-g.state()["minute"])
     g.move("brook");view(g,"clear-lights")
     if g.touch:
         p.set_viewport_size({"width":p.viewport_size["height"],"height":p.viewport_size["width"]})

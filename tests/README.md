@@ -2,12 +2,13 @@
 
 ## 跑起来
 
-直接打开根目录的 `index.html` 就可以玩。需要本机网页时，运行 `python -B serve.py --local`。服务只在回环地址的 6161 端口提供 `serve.FILES` 列出的游戏文件。双击「手机试玩.cmd」才会选择家庭网络的地址。
+直接打开根目录的 `index.html` 就可以玩。需要本机网页时，运行 `python -B serve.py --local`。本机服务只在回环地址的 6161 端口提供 `serve.FILES` 列出的游戏文件及同源 `POST /meet`。双击「手机试玩.cmd」才会选择家庭网络的地址。
 
 以下命令从仓库根目录执行。规则测试使用 Node.js 的内置测试器。浏览器测试使用单独的 Playwright 浏览器上下文，测试数据和画面留在忽略的 `.qa` 目录，不读取真实玩家的存档。
 
 ```powershell
 node --test tests/*.test.cjs
+python -B tests/reunion.py
 
 # 在隔离的 Python 环境中安装测试依赖。edge 用本机 Edge，webkit 需要另装引擎。
 python -m pip install playwright
@@ -27,11 +28,36 @@ python -B tests/screensizes.py webkit
 python -B tests/resilience.py webkit
 python -B tests/firstvisit.py webkit
 python -B tests/offline.py edge --upgrade --interrupt
+python -B tests/offline.py webkit --upgrade --from-1.2 --interrupt
 python -B tests/offline.py webkit --upgrade --interrupt
 # 有本地 1.1.0 原版 ZIP 时再跑这一项
 python -B tests/offline.py webkit --upgrade-only --from-1.1 --interrupt
+python -B tests/daily.py webkit 390 844
+python -B tests/meet.py
+python -B tests/royalty.py edge 1366 768 file --day
+python -B tests/plan.py webkit 320 568
+python -B tests/lake.py webkit 844 390
+python -B tests/ranch.py edge 390 844
+python -B tests/hillside.py edge 1366 768 file
+python -B tests/tiers.py webkit 390 844
+python -B tests/warehouse.py webkit 844 390
+python -B tests/haul.py edge 1366 768 file
+python -B tests/caravan.py webkit 390 844
+python -B tests/yearbook.py webkit 390 844
+python -B tests/trail.py webkit 320 568
+python -B tests/homecoming.py edge 1366 768 file
+python -B tests/puzzle.py webkit 844 390
+python -B tests/rush.py edge 1366 768 file
 python -B package_game.py
 python -B tests/portable.py
+python -B tests/works.py edge 1366 768 file
+python -B tests/gear.py webkit 390 844
+python -B tests/management.py edge 1366 768 file
+python -B tests/king-visit.py webkit 390 844
+python -B tests/king-guide.py edge 1366 768 file
+python -B tests/offline.py webkit --upgrade-only --interrupt --from-1.3
+python -B tests/estate.py
+python -B tests/preview.py all --estate
 ```
 
 从 `play.py` 到 `pasture.py` 的参数依次是引擎、宽度和高度。宽度不超过 1024 时按触屏操作。最后加 `file` 会从本地文件启动，否则在回环地址临时分配端口。可以互换横竖屏和浏览器进行检查。测试期间不要同时修改运行脚本。跑 WebKit 时建议一次跑一项，以免几套浏览器争用显卡和处理器。
@@ -42,9 +68,9 @@ python -B tests/portable.py
 | play.py | 起床、照料动物、种收、过桥、预留食材、卖菜、添置、过夜和导入导出 |
 | story.py | 邻居交易、回礼、约饭、约钓、放流、点灯和次日夜景 |
 | angling.py | 空竿、试饵、真咬口、收放线、鱼册和意外物品。部分竿次固定随机输入以复现稀有情况 |
-| seasons.py | 连续 48 次过夜，四季画片解锁、查看原图、跨年和重载 |
+| seasons.py | 按新历走完 30 个谷中日，四季画片解锁、查看原图、跨年和重载 |
 | manor.py | 八件家当、三次装点、四畦新地、小猪、连做两道菜和小屏按钮 |
-| landscapes.py | 七处地点、四季的衣着与天气、缩放、键盘和旋转屏幕 |
+| landscapes.py | 王城外十二处地点、四季的衣着与天气、缩放、键盘和旋转屏幕 |
 | garden.py | 从手记和松影林进花园，种树写信，访客、花期、茶会、五章、六条心愿、移动摆设、木牌改名和凌晨看灯。用游戏时钟推进测试存档，另设有旧成绩的样例 |
 | pasture.py | 接回牛羊、领养橘猫、加餐和挤奶的顺序、预留食材、剪毛、卖羊毛和重载 |
 | feeding.py | 播种和收获甜玉米、亲手喂养、储粮和撤回、钟楼买粮、自主觅食、预留食材、合并收取菌子 |
@@ -54,21 +80,35 @@ python -B tests/portable.py
 | firstvisit.py | 第一次打开网页缺一张图，在手册重试，重新打开能找到已种的玉米，并离线读取四段动物音效 |
 | resilience.py | 资源缺失后重试、导入中断、两个窗口冲突、坏档和存储空间不足 |
 | offline.py | 逐个核对网页白名单、离线资源、缺图重试、带参数的分享链接和分段音效。加 `--upgrade` 从本机 v1.0.0 标签复现旧网页升级，连用 `--interrupt` 验证最后一批缺图时旧版仍可离线重开，随后恢复联网再升级 |
-| portable.py | 重新核对交付清单，解压到临时路径，断网游玩、种树、领猫和两次重进 |
+| portable.py | 重新核对清单，解压到临时路径，断网游玩、种树、领猫、麦坡、船屋、订单、王城手记与仓库 |
+| living.test.cjs、requests.test.cjs | 由三畦到扩地、全谷 5 笔共享、留菜、跨年计时、蛋糕与鱼单 |
+| kingdom.test.cjs | 三种新档策略，检验王城的 30 日门槛、所有条件、重复交付与满级修缮 |
+| royalty.py | 从前一项专注路线的最后一毫秒取档，通过标准输出传给浏览器，实测开城、进大厅、换色、宴会及重新打开 |
+| plan.py、tiers.py、warehouse.py、haul.py | 计划合并、材料总缺口、五级仓库、装车、销售限制及升级 |
+| caravan.py、trail.py、puzzle.py、rush.py | 商队分段选择、寻宝、十二张水路图、六关赶集挑战 |
+| hillside.py、ranch.py、lake.py、daily.py、yearbook.py | 牧场、湖边、麦田、梯田、工坊、每日委托、旅伴与节庆 |
+| meet.py、homecoming.py | 两个隔离浏览器通过同源回环服务相聚、放灯、合影、离开与重进时的收获提示 |
 
 复测 1.1 升级需要保留原始的 `交付/回退/晚风谷-溪桥来信-1.1.0.zip`，脚本也兼容原来直接放在 `交付` 的位置。ZIP 不随 Git 分发。1.0 升级改用本地标签 `v1.0.0`。
 
 这些测试覆盖桌面浏览器和手机视口模拟。iPhone 实机仍需单独检查 Safari 地址栏和安全区、键盘、双指缩放、按住收线、锁屏回来后的声音、导出到「文件」和从「文件」读入。真实 Wi-Fi 和公开页面也需分别验收。
 
-本次检查的环境、成片、交付包校验值和待验范围见[《等一树花开》本地试玩核对](1.2.0-本地试玩核对.md)。上一版见[《溪桥来信》本地试玩核对](1.1.0-本地试玩核对.md)。
+当前版本见[《风车与炉火》本地试玩核对](1.4.0-本地试玩核对.md)。前一版见[《湖上有星光》本地试玩核对](1.3.0-本地试玩核对.md)。历史记录有[《等一树花开》本地试玩核对](1.2.0-本地试玩核对.md)。更早的记录见[《溪桥来信》本地试玩核对](1.1.0-本地试玩核对.md)。
 
 ## 更新和交付
+
+- `works.js` 管建筑生产、雇佣与分段结算。`ledger.js` 和 `outlook.js` 管日账、建材补货与现货试算。`gear.js` 管三种工具，`fishing.js` 对钓位容量和带走数单独计数。
+- `king-visit.js` 生成无法作为玩家存档读取的参观数据。`king-guide.js` 处理对照与回家路线。`tests/estate.py` 从实际画布取 15 个景，输出 `tests/screens/国王的家.jpg`，游戏内使用转码后的 `assets/kings-home.webp`。
+- `python -B tests/preview.py all --estate` 用国王的家演示数据制作《风车与炉火》试玩短片。中间文件放在 `.qa/reel/estate`。
+- 复测 1.3 升级会用到 `交付/回退/晚风谷-湖上有星光-1.3.0.zip`。`tests/migration.py` 先查验原包哈希，再用旧版创建新的测试角色。
 
 - `farm.js` 管时间、耕作、行情与存档。`life.js`、`homestead.js`、`friends.js` 和 `fishing.js` 管各项日常规则。
 - `garden.js` 管树龄、访客和心愿。`garden-book.js` 和 `garden.css` 管花园手记，`pasture.js` 管奶牛、绵羊、橘猫和羊毛交易。
 - `world.js` 管路线与点击范围。`air.js`、`scene.js`、`actors.js`、`produce.js`、`angling-view.js` 和 `nature.js` 管场景、动作、钓鱼和声音。`app.js` 和 `panels.js` 连接交互、存档与菜单。
 - 增删资源时同步核对 `serve.py` 和 `sw.js` 两份清单。运行文件变更后更换缓存版本，重新运行离线和升级测试。HTTPS 或本机回环地址首次完整缓存后才能断网重开。新版缓存准备好后，关闭该入口的旧标签页再重新打开。
-- `python -B package_game.py` 生成并校验离线包。内容限于运行文件、试玩说明、手机入口和本机服务。项目原画、存档、测试数据及短片均不打包。
+- `python -B package_game.py` 生成并校验离线包。内容限于运行文件、试玩说明、手机入口、本机服务与相聚模块。项目原画、存档、测试数据及短片均不打包。
 - GitHub Pages 使用独立的 `gh-pages` 分支，网页内容只沿用 `serve.FILES` 和 `.nojekyll`。开发分支和主分支上的修改不会直接改变试玩网页。以上命令不提交、不推送、不发布。
 - 可选的 `tests/preview.py` 使用 Edge 和 `imageio-ffmpeg`，从测试存档调用实际场景、喂养与钓鱼绘制，取景时隐藏界面，固定一次咬口，再用游戏里的声音剪成短片。运行 `python -B tests/preview.py all` 可重新生成。中间文件在 `.qa/reel`，成片在 `交付`。
-- `python -B tests/preview.py all --garden` 另拍《山坡上的一年》。想单独看取景，可用 `python -B tests/preview.py poster --garden`。两版短片分别保存。
+- `python -B tests/preview.py all --garden` 另拍《山坡上的一年》。想单独看取景，可用 `python -B tests/preview.py poster --garden`。三版短片分别保存。
+- `python -B tests/preview.py all --lake` 录《从麦坡到城堡》。王城镜头读无注资模拟的开门前存档，宴会桌上的蛋糕和其他场景使用演示物资。演示存档、原画和测试快捷方式不在游戏交付包中。
+- 浏览器的 `g.elapse` 和 `g.tomorrow` 只在隔离测试页面推进 `Date.now()`，经过 `pagehide` 和 `pageshow` 进入正常的离线补算。部分页面测试另外使用预置夹具。正式版的时间按钮不提供任何跳时操作。

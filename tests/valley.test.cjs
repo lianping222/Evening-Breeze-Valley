@@ -6,18 +6,20 @@ const {Farm:F,Angling:A,Life:L,Hearth:H}=window;
 const make=()=>F.create('boy','稻穗','六一');
 const generator=n=>()=>((n=n*16807%2147483647)/2147483647);
 
-test('时钟会越过午夜，离线按现实分钟推进，可关闭，回拨不倒退',()=>{
+test('时钟会越过午夜，在线与离线现实八小时一天，回拨不重复补算',()=>{
   const s=make(),now=Date.UTC(2026,4,20);
   assert.equal(F.away(s,now).elapsed,0);
-  s.minute=1438;F.plant(s,1,'carrot');s.pace=.5;
-  F.tick(s,2);assert.equal(F.clock(s),'23:59');
-  assert.equal(F.away(s,now+120000).days,1);
+  s.minute=1438;F.plant(s,1,'carrot');
+  F.tick(s,20);assert.equal(F.clock(s),'23:59');
+  assert.equal(F.away(s,now+40000).days,1);
   assert.equal(s.day,2);assert.equal(s.weather,'rain');assert.equal(F.clock(s),'00:01');
-  assert.ok(F.ripe(s.plots[1]));assert.equal(s.eggs,5);
-  s.flow=false;F.away(s,now+4*86400000);assert.equal(s.day,2);
-  s.flow=true;F.away(s,now);assert.equal(s.day,2);
+  assert.ok(!F.ripe(s.plots[1]));assert.equal(s.plots[1].age,4.2);assert.equal(s.eggs,5);
+  F.away(s,now);assert.equal(s.day,2);
+  F.away(s,now+40000);assert.equal(F.clock(s),'00:01');
+  const other=make();F.away(other,now);F.away(other,now+8*3600000);
+  assert.equal(other.day,2);assert.equal(other.minute,390);
   F.newDay(s);assert.equal(F.clock(s),'06:30');assert.equal(s.weather,'sun');
-  assert.deepEqual([1,13,25,37,49].map(F.season),[0,1,2,3,0]);
+  assert.deepEqual([1,8,16,23,31].map(F.season),[0,1,2,3,0]);
 });
 test('三天的小鸡长成母鸡，逐天和一次推进结果相同，鸡窝不会溢出',()=>{
   const a=make();a.coins=800;
@@ -55,6 +57,8 @@ test('每日买卖价格可复现，预留食材不卖，物资不能低买高�
 test('开荒、建造、野外拾物、金毛找东西和食谱有独立的结算边界',()=>{
   const s=make();s.coins=500;
   assert.ok(!F.plant(s,6,'cabbage'));
+  s.place='meadow';assert.equal(F.clearField(s),false);
+  s.coins=900;s.harvests=36;s.bag.wood=17;
   for(let i=0;i<4;++i)assert.ok(F.clearField(s));
   assert.ok(!F.clearField(s));assert.ok(F.plant(s,9,'cabbage'));
   s.place='wood';const found=L.finds(s)[0];assert.equal(found.id,'mushroom');
@@ -73,7 +77,7 @@ test('开荒、建造、野外拾物、金毛找东西和食谱有独立的结�
   assert.equal(s.bag.moonfish,1);
   for(const id of F.ids)s.bag[id]=10;
   for(const id of L.dishIds)assert.ok(L.cook(s,id,'trout'));
-  assert.equal(s.recipes.length,12);assert.ok(s.full<=6);
+  assert.equal(s.recipes.length,14);assert.ok(s.full<=6);
   assert.deepEqual(F.validate(s),s);
 });
 test('信件、邻里交换和每日心情惊喜不会重复派发',()=>{
@@ -93,6 +97,7 @@ test('信件、邻里交换和每日心情惊喜不会重复派发',()=>{
 test('轻点试饵、抢提、迟提、断线、脱钩和无口都不会生成鱼',()=>{
   const s=make();
   for(const reason of ['early','tease','late','slack','broken','stolen']){
+    if(!A.left(s,'bridge'))F.newDay(s);
     const c=new A.Cast(s,'bridge','lure',800,350,()=>reason==='stolen'?.04:.68);
     c.update(.81);
     if(reason==='tease'){c.update(c.ticks[0][0]+.1);c.strike()}
@@ -108,7 +113,8 @@ test('多钓点真实概率分布，随机个体、意外、时令、收放线�
   const s=make(),r=generator(61123), kinds=new Set(),odd=new Set(),messages=new Set();
   let blank=0;
   for(let i=0;i<1600;i++){
-    s.day=1+i;s.weather=i%7===0?'rain':'sun';s.minute=[395,723,1090,1360][i%4];
+    if(i)F.newDay(s);
+    s.weather=i%7===0?'rain':'sun';s.minute=[395,723,1090,1360][i%4];
     const c=new A.Cast(s,Object.keys(A.spots)[i%3],Object.keys(A.baits)[Math.floor(i/3)%4],760,330+440*r(),r);
     messages.add(c.signal);c.update(.84+c.wait);
     if(!c.catch){blank++;assert.equal(c.reason,'stolen');continue}
@@ -125,7 +131,7 @@ test('多钓点真实概率分布，随机个体、意外、时令、收放线�
     assert.ok(c.catch.cm>0&&c.catch.g>0);
     if(i%2===0){const n=s.bag[k];assert.ok(c.release(s));assert.equal(s.bag[k],n-1);assert.ok(!c.release(s))}
   }
-  assert.equal(kinds.size,10);assert.equal(odd.size,3);assert.equal(messages.size,3);
+  assert.equal(kinds.size,F.fish.length);assert.equal(odd.size,3);assert.equal(messages.size,3);
   assert.ok(blank>85&&blank<300);assert.equal(s.fishingBook.length,16);
   assert.equal(s.fishCount-s.released,F.fish.reduce((t,k)=>t+s.bag[k],0));
   assert.deepEqual(F.validate(s),s);

@@ -29,7 +29,8 @@ def play(g):
     assert p.evaluate("Scene.zoom===1")
     assert not p.is_visible("#modal") and g.state()["place"]=="cottage"
     print("双指缩放、单指拖动和松手不误触通过",flush=True)
-    g.click("weather");g.click("waitUntil","1050")
+    g.elapse(660)
+    g.until("Farm.dusk(s)&&s.day===1")
     g.move("brook")
     open_rod(g)
     forecast_catch(g)

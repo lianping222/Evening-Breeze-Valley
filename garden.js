@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const F=window.Farm,H=window.Hearth;
-  const year=4*F.seasonLength;
+  const year=F.yearLength,flowerAge=8,fruitAge=15;
   const paths={
     seat:{title:'和你慢慢走',gift:'橡木长椅',honor:'风的老朋友',where:'dog',go:'去陪小狗',who:'奥托',
       text:['把木头仔细磨过了。下边留了空，正好够一只金毛趴着。','椅子腿边有几道浅浅的白线。前两天我来修门，看见它趴在这儿做梦，爪子跑得飞快。','我在椅背上刻了两行脚印。走到一半，小的那行绕了好大一个圈，又追上大的那行。'],
@@ -45,9 +45,9 @@
     }
     check(!!a.name===!!g.planted&&!!a.letter===!!g.planted&&!!g.lastRest===!!g.quiet&&g.quiet<=g.lastRest);
     check(['','sun','sky','rose'].includes(a.ribbon)&&(!a.ribbon||g.planted&&day-g.planted>=3));
-    check(!g.first||g.planted&&g.first-g.planted>=F.seasonLength);
+    check(!g.first||g.planted&&g.first-g.planted>=flowerAge);
     check(g.first?g.bloom>=g.first:!g.bloom);
-    check(!g.fruit||g.first&&g.fruit>=g.first&&g.fruit-g.planted>=2*F.seasonLength);
+    check(!g.fruit||g.first&&g.fruit>=g.first&&g.fruit-g.planted>=fruitAge);
     check(g.fruit?g.lastApple>=g.fruit:!g.lastApple);
     check(!g.opened||g.planted&&g.opened-g.planted>=year);
     check(a.pages&&Array.isArray(a.layout)&&a.layout.length===slots.length);
@@ -60,7 +60,7 @@
     check(items.every(k=>ids.includes(k)&&g.pages[k])&&new Set(items).size===items.length);
     check(!g.host||g.first&&g.host>=g.first||g.pages.feast);
     for(const id of wild){
-      check(Array.isArray(a[id])&&a[id].length===4&&a[id].every((d,i)=>date(d)&&(!d||F.season(d)===i)));
+      check(Array.isArray(a[id])&&a[id].length===4&&a[id].every((d,i)=>date(d)&&(!d||F.historicSeason(d,i))));
       g[id]=a[id].slice();
     }
     return {...g,name:a.name,letter:a.letter,ribbon:a.ribbon,badge:a.badge,layout:a.layout.slice()};
@@ -72,7 +72,7 @@
   function tree(s){
     if(age(s)<0)return 'sign';
     if(age(s)<3)return 'sapling';
-    if(age(s)<12)return 'youngTree';
+    if(age(s)<flowerAge)return 'youngTree';
     if(blooming(s))return 'blossom';
     if(!s.garden.first)return F.season(s.day)===2?'snowTree':'greenTree';
     return ['greenTree','redTree','snowTree','blossom'][F.season(s.day)];
@@ -81,8 +81,8 @@
     const g=s.garden;
     if(!g.planted)return '松林尽头的旧门';
     if(age(s)>=year&&!g.opened)return '寄给自己的信到了';
-    if(!g.first&&age(s)>=12)return '花苞在等你';
-    if(!g.fruit&&age(s)>=24)return '枝头第一颗苹果';
+    if(!g.first&&age(s)>=flowerAge)return '花苞在等你';
+    if(!g.fruit&&age(s)>=fruitAge)return '枝头第一颗苹果';
     if(!g.ribbon&&age(s)>=3)return '风里的小布条';
     return g.name+' · '+(age(s)+1)+' 天';
   }
@@ -111,7 +111,7 @@
   }
   function flower(s,withFriends){
     const g=s.garden;
-    if(s.place!=='garden'||age(s)<12||withFriends&&!guestsFree(s))return false;
+    if(s.place!=='garden'||age(s)<flowerAge||withFriends&&!guestsFree(s))return false;
     if(!g.first){
       g.first=s.day;
       F.record(s,'firstBlossom','在'+g.name+'等到了第一树花。'+s.dog+'打了个喷嚏，鼻尖沾了片花瓣。');
@@ -120,7 +120,7 @@
     H.enjoy(s,'firstBloom',8);return true;
   }
   function apple(s,share){
-    if(s.place!=='garden'||!s.garden.first||age(s)<24||s.garden.lastApple===s.day)return false;
+    if(s.place!=='garden'||!s.garden.first||age(s)<fruitAge||s.garden.lastApple===s.day)return false;
     const g=s.garden;
     if(!g.fruit)g.fruit=s.day;
     g.lastApple=s.day;
@@ -215,6 +215,6 @@
     }
     return false;
   }
-  window.Garden={paths,ids,slots,slotNames,sizes,wild,year,create,validate,age,party,guestsFree,blooming,tree,title,plant,tie,gather,flower,
+  window.Garden={paths,ids,slots,slotNames,sizes,wild,year,flowerAge,fruitAge,create,validate,age,party,guestsFree,blooming,tree,title,plant,tie,gather,flower,
     apple,open,rest,visitors,sketch,milestones,ready,read,arrange,collect};
 })();

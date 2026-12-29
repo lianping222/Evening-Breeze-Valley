@@ -1,0 +1,63 @@
+/* 同网相聚只在收到邀请或联机时占用一枚浮标。 */
+#meetQuick{position:absolute;right:var(--right);top:calc(var(--top) + var(--r) + 12px);min-height:38px;max-width:110px;padding:6px 14px;gap:6px;font-size:14px;font-weight:bold;border-radius:28px;background:linear-gradient(#385f58ed,#234742ed);border:1px solid #fbf0bfcc;box-shadow:0 2px 6px #16231055;color:#fff6da}
+#meetQuick:before{content:'';width:8px;height:8px;border-radius:50%;background:#bfe783;box-shadow:0 0 6px #d2eb8b}
+#meetQuick.meet-stars{background:linear-gradient(#273a67,#121e40);color:#ffefac}
+#meetQuick.meet-stars:before{content:'✦';background:none;width:auto;height:auto;box-shadow:none}
+#hud[hidden]~#meetQuick{display:none}
+#panel.meet-page{width:min(100%,525px)}
+.meet-hero,.meet-link,.meet-person,.meet-foot{display:flex;align-items:center;gap:10px}
+.meet-hero{background:radial-gradient(ellipse at 8% 18%,#43616c,transparent 50%),linear-gradient(155deg,#425676,#192d4d);padding:10px 15px;border:1px solid #253957;border-radius:16px;color:#fff3c3;text-align:left;gap:14px;box-shadow:inset 0 0 0 2px #ffefb035}
+.meet-hero canvas{width:74px;height:74px;filter:drop-shadow(0 4px 7px #f3b9504a)}
+.meet-hero b{font:700 21px/1.45 var(--hand)}
+.meet-box small{display:block;color:#745b41;font-size:13px;line-height:1.6;text-align:left;margin:7px 0}
+.meet-hero small{color:#fff3db;margin:0}
+#panel p.meet-info{text-align:left;line-height:1.6;margin:13px 0 5px}
+#panel .meet-box [role=status]{font-size:14px;color:#525f3b;min-height:21px}
+.meet-box>.sub{margin-top:9px;min-height:39px}
+.meet-box details{margin-top:13px}
+.meet-box details .meet-link{margin:8px 0}
+.meet-link input{flex:1;min-width:0;background:#fffdf3;border:1px solid #d7b986;border-radius:12px;color:#4f3d26;user-select:text;-webkit-user-select:text;padding:6px 10px;height:40px;font-size:16px}
+.meet-roster{margin:12px 0 15px;border-block:1px dashed #c8b083a6}
+.meet-person{min-height:36px;justify-content:space-between;text-align:left;gap:7px}
+.meet-person b{font-size:14px;max-width:44%;overflow-wrap:anywhere}
+.meet-person small{line-height:1.45;margin:6px 0 6px auto;text-align:right}
+.meet-person .sub{padding:2px 8px;background:#f4e6c7;border-radius:12px;flex-shrink:0;min-height:32px}
+.meet-moods{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.meet-mood{padding:7px 2px;border:1px solid #dabe8f;border-radius:13px;background:linear-gradient(#fffcef,#f5e3bc);font-weight:600;display:flex;flex-direction:column;font-size:14px;gap:4px;box-shadow:0 2px 0 #bc85404f}
+.meet-mood i{font-size:23px;line-height:1.2;flex:1;text-shadow:0 2px #dfba5747;color:#ba792b}
+.meet-mood.heart i,.meet-mood.cheer i{color:#b4493d}
+.meet-mood.come i{color:#39715d}
+.meet-foot{justify-content:center;margin-top:12px;gap:20px}
+.meet-foot .sub{min-height:36px}
+@media(orientation:portrait){
+  #meetQuick{top:calc(var(--top) + 2 * var(--r) + 16px)}
+}
+@media(max-width:420px){
+  #meetQuick{max-width:78px;min-height:35px;gap:5px;font-size:13px;padding:6px 10px}
+  .meet-hero{padding:10px 11px;gap:9px}
+  .meet-hero b{font-size:18px}
+  .meet-hero canvas{width:55px;height:55px}
+  .meet-box small{font-size:12px}
+  .meet-mood{font-size:12px}
+  .meet-moods{gap:4px}
+  .meet-box .controls button{font-size:14px;padding:8px 12px}
+}
+@media(max-width:350px){
+  #meetQuick{padding-inline:8px;max-width:66px}
+  .meet-mood{font-size:11px}
+  .meet-box .controls button{padding:7px 9px}
+}
+@media(orientation:landscape) and (max-height:530px){
+  #meetQuick{font-size:13px;min-height:34px}
+  #panel.meet-page{width:min(100%,700px)}
+  .meet-hero{padding:5px 13px}
+  .meet-hero canvas{width:54px;height:54px}
+  .meet-hero b{font-size:18px}
+  .meet-box small{margin:3px 0;font-size:12px}
+  #panel p.meet-info{line-height:1.4;margin:6px 0 4px}
+  .meet-roster{margin:6px 0;display:grid;grid-template-columns:1fr 1fr;column-gap:14px}
+  .meet-person{min-height:31px}
+  .meet-mood{flex-direction:row;gap:4px;min-height:39px;padding:4px 2px;font-size:13px}
+  .meet-mood i{flex:0;font-size:17px}
+  .meet-foot{margin-top:5px}
+}

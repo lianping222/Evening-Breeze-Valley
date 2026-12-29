@@ -1,4 +1,4 @@
-"""从初夏第一天睡到下一年，用同一份新存档收集、保存四张画。"""
+"""用测试时钟模拟从初夏到第二年，在同一份存档里收集、保存四张画。"""
 from browser import session, QA, ROOT
 import sys
 
@@ -6,11 +6,18 @@ import sys
 def play(g):
     p,click,until=g.p,g.click,g.until
     g.start("boy")
-    click("weather");click("pace","0.5");click("flow");click("close")
-    until("s.pace===0.5&&s.flow===false")
+    click("weather");g.page("weather")
+    assert not p.locator('#panel [data-act=pace],#panel [data-act=flow],#panel [data-act=waitUntil],#panel [data-act=sleep]').count()
+    g.elapse(725)
+    until("s.day===1&&s.minute>=1110&&s.place==='cottage'")
+    g.page("weather");click("close")
     names=["summer","autumn","winter","spring"]
+    first=[1,8,16,23]
+    lengths=[7,8,7,8]
+    assert p.evaluate("Farm.yearLength===30")
     for i,season in enumerate(names):
-        day=1+12*i
+        day=first[i]
+        until(f"s.day==={day}&&Farm.season(s.day)==={i}&&Farm.seasonLength(s.day)==={lengths[i]}&&Farm.dayOfSeason(s.day)===1")
         if i==2:
             click("weather");g.raw("summary:visible");click("sky","rain");until("Farm.snow(s)")
         click("journal");click("seasons");g.page("seasons")
@@ -45,19 +52,20 @@ def play(g):
             assert path.read_bytes()==original.read_bytes()
         click("close")
         print(f"{season} 第 {day} 天，互动、解锁、翻阅和原图访问通过",flush=True)
-        for j in range(12):
-            click("weather");click("bed");click("sleep")
+        for j in range(lengths[i]):
+            until(f"Farm.season(s.day)==={i}&&Farm.dayOfSeason(s.day)==={j+1}")
+            g.tomorrow()
             until(f"s.day==={day+j+1}&&!document.querySelector('#fade').className")
         g.shot("wake-"+names[(i+1)%4],800)
-    assert g.state()["keepsakes"]==[1,13,25,37]
-    assert g.state()["day"]==49
+    assert g.state()["keepsakes"]==first
+    until("s.day===31&&Farm.season(s.day)===0&&Farm.dayOfSeason(s.day)===1")
     p.reload();click("start")
     p.wait_for_selector("#world:visible")
     click("friends");click("dog");click("seasons")
     assert p.locator(".leaflet.filled").count()==4
     assert not p.locator("[data-act=seasonWalk]").count()
-    assert g.state()["keepsakes"]==[1,13,25,37]
-    print("完整走过 48 天，第二年四张画、日期和设置仍保留",flush=True)
+    assert g.state()["keepsakes"]==first
+    print("用测试时钟走完夏 7、秋 8、冬 7、春 8 天，第二年四张画和日期仍保留",flush=True)
 
 
 if __name__=="__main__":

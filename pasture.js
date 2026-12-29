@@ -77,10 +77,10 @@
     return 0;
   }
   function sell(s){
-    if(s.place!=='village'||!s.pasture.wool)return 0;
+    if(s.place!=='village'||!s.pasture.wool||window.Haul&&!window.Haul.canSell(s))return 0;
     const money=s.pasture.wool*quote(s);
     if(Math.max(s.sold,s.coins)+money>limit)return 0;
-    s.coins+=money;s.sold+=money;s.pasture.wool=0;
+    s.coins+=money;s.sold+=money;window.Ledger?.sale(s,'wool',s.pasture.wool,money);s.pasture.wool=0;window.Haul?.sold(s);
     return money;
   }
   function pat(s){
@@ -210,7 +210,7 @@
       const n=s.pasture.wool;
       show('pasture-market','钟楼集市 · 羊毛',
         row(item('sheep'),'羊毛 · '+n+' 捆',price(s),'<b>'+n*quote(s)+' 金币</b>')+
-        controls(btn('pasture','先留着'),btn('pastureSell','卖掉这 '+n+' 捆','primary')));
+        saleHint(s)+controls(btn('pasture','先留着'),btn('pastureSell','卖掉这 '+n+' 捆','primary','',!Haul.canSell(s))));
     }
     return {
       pasture,pastureMarket,

@@ -84,11 +84,11 @@ def retry(engine):
         assert g.state()["name"]=="第二户"
         p.reload()
         p.wait_for_selector(".begin:enabled")
-        # 留有完整的 .2 旧档时，损坏的 .3 也需要恢复，不能悄悄回退再覆盖。
+        # 留有完整的 .2 旧档时，损坏的 .4 也需要恢复，不能悄悄回退再覆盖。
         previous=dict(imported,v=2)
         previous.pop("garden")
         previous.pop("pasture")
-        raw='{"v": 3, "role": "girl"'
+        raw='{"v": 4, "role": "girl"'
         p.evaluate("""([raw,old])=>{
             localStorage.setItem(Farm.previousKey,JSON.stringify(old));
             localStorage.setItem(Farm.key,raw)

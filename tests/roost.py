@@ -1,60 +1,77 @@
-"""看着鸡群从院子走回鸡舍，点小鸡、捡蛋，检查夜间照料与第二天。"""
+"""牧场里的新旧两群鸡共同回窝。实测点小鸡、夜间添食、捡蛋和隔夜积攒。"""
 from browser import session
 import sys
 
 
 def play(g):
     p,click,until=g.p,g.click,g.until
-    g.fixture("s.place='yard';s.x=1180;s.y=611;s.hens=3;s.chicks=[2,3];s.sty=true;s.pig=3;")
-    g.shot("poultry",350)
-    assert p.evaluate("Scene.pick(1355,535)[0]")== "coop"
-    g.tap(1355,535)
-    g.page("coop")
-    assert "鸡舍里的早晨" in p.inner_text("#panel")
-    click("feed");click("close")
-    until("s.eggs===6&&s.fed")
-    g.shot("grains",670)
+    g.fixture("""Farm.travel(s,'ranch',192,730);s.hens=3;s.chicks=[2,3];s.sty=true;s.pig=3;
+        Ranch.upgrade(s,'hen');Ranch.adopt(s,'hen','豆豆');""")
     # 每一帧记录实际绘制的动物，观察自然过渡，保留原画布和所有操作。
     p.evaluate("""()=>{
       const draw=Actors.draw,frame=Scene.draw;
-      window.yardCounts={};window.roostRun=[];
+      window.yardCounts={};window.roostRun=[];window.chicks=[];
       Actors.draw=(g,k,...args)=>{
-        window.yardCounts[k]=(window.yardCounts[k]||0)+1;
+        if(g.canvas.id==='yard'&&g.globalAlpha>.01){
+          window.yardCounts[k]=(window.yardCounts[k]||0)+1;
+          if(k==='chick')chicks.push([args[0],args[1]-.4*args[2]]);
+        }
         return draw(g,k,...args);
       };
       Scene.draw=()=>{
-        window.yardCounts={};frame();
+        window.yardCounts={};window.chicks=[];frame();
         const n=(yardCounts.hen||0)+(yardCounts.chick||0);
         if(n!==roostRun.at(-1))roostRun.push(n);
       };
+      window.visibleChick=()=>{
+        const [l,t,w,h]=Scene.position;
+        return chicks.find(([x,y])=>Scene.pick(x,y)[0]==='herd'&&
+          document.elementFromPoint((x-l)*innerWidth/w,(y-t)*innerHeight/h)?.id==='yard')
+      };
     }""")
-    p.wait_for_function("roostRun[0]===5")
-    click("weather");click("waitUntil","1245")
-    p.wait_for_function("roostRun.includes(4)",timeout=12000)
+    p.wait_for_function("yardCounts.hen===3&&yardCounts.chick===3&&!!visibleChick()")
+    g.shot("poultry",350)
+    g.tap(*p.evaluate("visibleChick()"));g.page("herd")
+    assert "小鸡" in p.inner_text("#panel")
+    click("pen","hen");g.page("pen");click("feedBarn","hen");g.page("feedBarn")
+    click("feed");click("close")
+    until("Ranch.eggCount(s)===6&&s.fed")
+    g.shot("grains",670)
+    p.evaluate("window.roostRun=[6]")
+    g.elapse(855)
+    until("Farm.roosting(s)&&s.place==='ranch'")
+    p.wait_for_function("roostRun.includes(5)",timeout=12000)
     g.shot("roosting",230)
     p.wait_for_function("roostRun.at(-1)===0",timeout=40000)
-    assert p.evaluate("roostRun")==[5,4,3,2,1,0],p.evaluate("roostRun")
+    assert p.evaluate("roostRun")==[6,5,4,3,2,1,0],p.evaluate("roostRun")
     g.shot("coop-night",200)
     click("friends");click("seeCoop")
-    g.page("coop")
-    assert "轻轻推开鸡舍的门" in p.inner_text("#panel")
-    click("collect");until("s.bag.egg===6&&!s.eggs")
-    click("friends");click("seePig");g.page("pig")
-    assert "翻翻松土" in p.inner_text("#panel")
+    g.page("pen")
+    click("trough","hen");g.page("trough");click("saveMeal","grain")
+    until("s.granary.hen.length===1")
+    click("backMeal","hen");click("coop");click("collect")
+    until("s.bag.egg===6&&!Ranch.eggCount(s)&&!s.granary.hen.length")
+    click("friends");click("seePig");g.page("pen")
     click("dig");until("s.dug&&s.bag.truffle===1")
     assert not p.evaluate("!!yardCounts.pig")
     g.shot("pig-Asleep",350)
-    click("weather");click("bed");click("sleep");until("s.day===2")
-    p.wait_for_function("!document.querySelector('#fade').className")
+    g.tomorrow();until("s.day===2&&s.place==='ranch'&&Ranch.eggCount(s)===3")
+    p.wait_for_function("yardCounts.hen===3&&yardCounts.chick===3&&yardCounts.pig===1")
+    g.tomorrow()
+    until("s.day===3&&s.hens===4&&Ranch.eggCount(s)===7")
+    p.wait_for_function("yardCounts.hen===5&&yardCounts.chick===1")
+    click("context");click("ranchRound");click("collect")
+    until("s.bag.egg===13&&Ranch.eggCount(s)===0&&s.ranch.animals[0].first===3")
     g.move("yard")
-    p.wait_for_function("yardCounts.hen===3&&yardCounts.chick===2")
+    assert p.evaluate("!yardCounts.hen&&!yardCounts.chick")
     g.move("meadow")
-    p.wait_for_function("yardCounts.pig===1")
-    g.fixture("s.place='yard';s.minute=210;s.day=27;s.weather='rain';s.hens=2;s.chicks=[2];")
-    click("friends");click("seeCoop");click("feed");g.page("coop")
+    assert p.evaluate("!yardCounts.pig")
+    g.fixture("Farm.travel(s,'ranch',192,618);s.minute=210;s.day=18;s.weather='rain';s.hens=2;s.chicks=[2];")
+    until("Farm.snow(s)&&Farm.dayOfSeason(s.day)===3")
+    click("friends");click("seeCoop");click("feedBarn","hen");click("feed");g.page("feedBarn")
     until("s.eggs===5&&s.fed")
-    click("collect");until("s.bag.egg===5")
-    print("点小鸡、撒谷粒、逐只回窝、夜里捡蛋和寻松露、清晨出窝与雪夜添粮通过",flush=True)
+    click("pen","hen");click("collect");until("s.bag.egg===5")
+    print("牧场两群鸡逐只回窝、夜里储粮捡蛋和寻松露、清晨出窝、跨日成长与雪夜添粮通过",flush=True)
 
 
 if __name__=="__main__":
