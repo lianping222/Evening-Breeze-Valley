@@ -15,15 +15,12 @@
     basket:     [[851, 1097, 247, 274]]
   };
 
-  const sheets={};
-  const pending=[];
+  const sheets=Object.create(null);
+  const waiting=new WeakMap(),failed=new Set();
+  const delays=[650,2600];
+  // 注册切片时不建 Image。同页多个按钮和场景中的同类物品共用一次请求。
   function sheet(name,ids=[],frames=[]){
-    const atlas=new Image();
-    pending.push(new Promise((resolve,reject)=>{
-      atlas.onload=resolve;
-      atlas.onerror=()=>reject(Error('无法加载图集 '+name));
-      atlas.src=window.assetURL('assets/'+name+'.webp');
-    }));
+    const atlas={name,img:null,loading:false,icons:new Set(),tries:0,timer:0,cooldown:0};
     for(const [i,id] of ids.entries()){
       sheets[id]=atlas;
       if(frames[i])sprites[id]=[frames[i]];
@@ -129,24 +126,92 @@
     [38,11,382,867],[474,30,347,847],[919,9,344,870],[1346,0,406,878]
   ]);
   Pasture.sheet(sheet);
-  const ready=Promise.all(pending);
+  const ready=Promise.resolve();
+
+  function load(a){
+    if(a.img||a.loading||a.timer||a.cooldown)return;
+    a.loading=true;
+    const img=new Image();
+    function finish(ok){
+      img.onload=img.onerror=null;a.loading=false;
+      if(ok&&img.naturalWidth){
+        a.img=img;failed.delete(a);
+        for(const c of a.icons){
+          const q=waiting.get(c);
+          if(q?.atlas!==a)continue;
+          waiting.delete(c);
+          // 路牌在插入页面前传入图标名，工具栏则会在旅途中重复使用同一块画布。
+          if(c.isConnected!==false&&c.dataset.item===q.item)picture(c,q.id);
+        }
+        a.icons.clear();
+      }else{
+        failed.add(a);
+        if(a.tries<delays.length){
+          a.timer=setTimeout(()=>{a.timer=0;load(a)},delays[a.tries++]);
+        }else{
+          // 不在场景逐帧绘制时无限重试，也不保留已经关闭的菜单。
+          a.icons.clear();a.cooldown=Date.now()+30000;
+        }
+      }
+    }
+    img.onload=()=>finish(true);
+    img.onerror=()=>finish(false);
+    try{img.src=window.assetURL('assets/'+a.name+'.webp')}
+    catch(_){finish(false)}
+  }
+  function retry(a){
+    if(a.loading)return;
+    clearTimeout(a.timer);a.timer=0;a.tries=0;
+    if(a.cooldown){
+      a.cooldown=0;
+      for(const c of document.querySelectorAll('canvas'))if(waiting.get(c)?.atlas===a)a.icons.add(c);
+    }
+    load(a);
+  }
+  window.addEventListener?.('online',()=>{for(const a of failed)retry(a)});
+
+  function placeholder(g,size){
+    g.save();g.scale(size/32,size/32);
+    g.fillStyle='#94642b26';g.beginPath();g.arc(16,16,14,0,Math.PI*2);g.fill();
+    g.fillStyle='#64835b';g.beginPath();g.ellipse(19,13,7,3.8,-.84,0,Math.PI*2);g.fill();
+    g.fillStyle='#9aab60';g.beginPath();g.ellipse(11,16,5.4,3,.68,0,Math.PI*2);g.fill();
+    g.strokeStyle='#55754d';g.lineWidth=1.6;g.lineCap='round';
+    g.beginPath();g.moveTo(15,24);g.quadraticCurveTo(14,18,19,13);g.stroke();
+    g.restore();
+  }
 
   // 菜畦按根部、其他界面可按中心对齐，全程不需要跨源读取像素。
   function draw(ctx, id, stage, cx, bottomY, width, height = width, center=false) {
     const atlas=sheets[id],frames=sprites[id];
-    if(!Array.isArray(frames)||!atlas?.naturalWidth||!(width>0&&height>0))return;
+    if(!Array.isArray(frames)||!atlas||!(width>0&&height>0))return;
     const frame=frames.length===1?frames[0]:frames[stage];
     if(!frame)return;
+    const preview=window.Opening?.images[atlas.name];
+    if(!atlas.img){load(atlas);if(!preview)return}
     const [sx,sy,sw,sh]=frame, scale=Math.min(width/sw,height/sh);
     const w=sw*scale,h=sh*scale;
-    ctx.drawImage(atlas,sx,sy,sw,sh,cx-w/2,bottomY-(center?h/2:h),w,h);
+    const img=atlas.img||preview.img;
+    const dx=atlas.img?1:img.naturalWidth/preview.w,dy=atlas.img?1:img.naturalHeight/preview.h;
+    ctx.drawImage(img,sx*dx,sy*dy,sw*dx,sh*dy,cx-w/2,bottomY-(center?h/2:h),w,h);
   }
   function picture(c,id=c.dataset.item){
+    const previous=waiting.get(c);
+    if(previous){previous.atlas.icons.delete(c);waiting.delete(c)}
     const size=Number(c.dataset.size)||128;c.width=c.height=size;
     const ctx=c.getContext('2d');
+    if(!ctx)return;
     if(['dog','hen','pig','chick'].includes(id)){
       const h=(id==='dog'||id==='pig'?.69:.87)*size;
       Actors.draw(ctx,id,size/2,(size+h)/2,h,id==='dog'?'work':'idle',-1,2);
+      return;
+    }
+    const a=sheets[id];
+    if(a&&!a.img){
+      if(window.Opening?.images[a.name])draw(ctx,id,3,size/2,size/2,size*.92,size*.92,true);
+      else placeholder(ctx,size);
+      waiting.set(c,{atlas:a,id,item:c.dataset.item});
+      if(!a.cooldown){a.icons.add(c);load(a)}
+      else if(Date.now()>=a.cooldown){a.icons.add(c);retry(a)}
     }else draw(ctx,id,3,size/2,size/2,size*.92,size*.92,true);
   }
   function creel(g,x,y,h,goods,tilt=0){

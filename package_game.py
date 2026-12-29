@@ -7,7 +7,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from serve import ROOT, FILES
 
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 BUNDLE = ROOT / "交付" / f"晚风谷-去看海吧-{VERSION}.zip"
 FOLDER = "晚风谷/"
 CONTENTS = (*FILES, "serve.py", "reunion.py", "手机试玩.cmd", "试玩说明.txt")
@@ -33,6 +33,36 @@ def runtime_files():
         if name not in FILES:
             raise ValueError(f"页面引用的文件不在试玩清单里 {name}")
     return result
+
+
+def site_files():
+    """公开站只用入口和一份脚本即可开局。源码和 ZIP 仍可用原来的分文件方式运行。"""
+    raw = {name[len(FOLDER):]: data for name, data in runtime_files().items() if name[len(FOLDER):] in FILES}
+    index = raw["index.html"].decode()
+    styles = re.findall(r'<link rel="stylesheet" href="([^"]+)">', index)
+    scripts = re.findall(r'<script defer src="([^"]+)"></script>', index)
+    assert scripts[0] == "first-view.js" and scripts[-1] == "app.js"
+    assert set(styles + scripts) == {k for k in FILES if k.endswith((".css", ".js"))} - {"sw.js"}
+    css = "\n".join(raw[k].decode() for k in styles)
+    if "</style" in css.lower():
+        raise ValueError("样式包含提前结束标记")
+    program = b"\n;\n".join(raw[k] for k in scripts[1:])
+    name = "valley-" + hashlib.sha256(program).hexdigest()[:12] + ".js"
+    # 首屏预览放进 HTML，无需等待图集下载。脚本先排队，手机浏览器可同时接收两份文件。
+    first, last = index.index('<link rel="stylesheet"'), index.index("</head>")
+    index = index[:first] + f'<script defer src="{name}"></script>\n<style>\n{css}\n</style>\n' + index[last:]
+    index = index.replace("Opening.start()</script>", "Opening.start()</script>\n<script>\n" + raw["first-view.js"].decode() + "</script>")
+    # 同源的备用入口避开上一版已缓存的旧首页，继续读取同一份本地存档。
+    site = {"index.html": index.encode(), name: program, "play.html": index.encode()}
+    site.update((k, raw[k]) for k in FILES if k.startswith("assets/") or k == "manifest.webmanifest")
+    # 合并后以实际站点清单为准。保留原本的离线校验、分批安装和旧版切换规则。
+    worker = raw["sw.js"].decode()
+    first, last = worker.index("const scenes="), worker.index("const urls=")
+    urls = ["./"] + ["./" + k for k in site]
+    worker = worker[:first] + "const files=" + json.dumps(urls, separators=(",", ":")) + ";\n" + worker[last:]
+    site["sw.js"] = worker.encode()
+    site[".nojekyll"] = b""
+    return site
 
 
 def verify(path):

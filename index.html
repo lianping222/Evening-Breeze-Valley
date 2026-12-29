@@ -10,12 +10,70 @@
 <link rel="icon" href="assets/icon.png">
 <link rel="apple-touch-icon" href="assets/icon.png">
 <script>
-// 在脚本缺失或首屏图像未能加载时也保留重试入口。
+// 首屏只等待游戏程序与随包的小图。即便脚本没能送达，也能提示用户重试。
 let openingError=false;
+const Opening=window.Opening=(()=>{
+  const images={},by=id=>document.getElementById(id);
+  let shown=0,total=0,previewCount=0,started=false,finished=false,timer;
+  function slow(){
+    if(finished||openingError)return;
+    by('motto').textContent='网络有点慢。可以继续等，或点下方重试。';
+    by('retryOpen').hidden=false;
+  }
+  function progress(){
+    if(!started||finished||openingError)return;
+    const bar=by('openingBar');
+    bar.max=total;bar.value=shown;
+    by('enterText').textContent=!previewCount||Object.keys(images).length<previewCount?'正在准备画面…':'正在准备游戏…';
+    if(by('retryOpen').hidden)by('motto').textContent='已就绪 '+shown+' / '+total+' 项';
+    clearTimeout(timer);timer=setTimeout(slow,10000);
+  }
+  function start(){
+    started=true;total=1+document.querySelectorAll('script[defer]:not([src="first-view.js"])').length;
+    by('retryOpen').onclick=()=>location.reload();
+    if(openingError)retryEntry();else progress();
+  }
+  function previews(data){
+    previewCount=Object.keys(data).length;total+=previewCount-1;progress();
+    Opening.ready=Promise.all(Object.entries(data).map(([name,[w,h,encoded]])=>new Promise((resolve,reject)=>{
+      const img=new Image();
+      img.onload=()=>{
+        images[name]={img,w,h};
+        if(name==='coast')document.documentElement.style.setProperty('--valley-cover','url("'+img.src+'")');
+        shown++;progress();resolve();
+      };
+      img.onerror=()=>reject(Error('没有读到开局小图'));
+      img.src='data:image/webp;base64,'+encoded;
+    })));
+    Opening.ready.catch(retryEntry);
+  }
+  function finish(ok){
+    finished=true;clearTimeout(timer);
+    by('openingBar').hidden=by('retryOpen').hidden=true;
+    by('loadSave').hidden=!ok;
+    if(ok)setTimeout(()=>{
+      if(by('title').hidden)return;
+      const cover=new Image();
+      cover.fetchPriority='low';
+      cover.onload=()=>document.documentElement.style.setProperty('--valley-cover','url("assets/coast.webp")');
+      cover.src='assets/coast.webp';
+    },3000);
+    document.querySelector('.music').hidden=!ok;
+    if(ok&&location.protocol.startsWith('http')&&window.isSecureContext&&'serviceWorker' in navigator){
+      // 先让玩家开门。离线包的下载不占用开局请求，也不等待可选原图的 load 事件。
+      setTimeout(()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}),1500);
+    }
+  }
+  document.addEventListener('load',e=>{
+    if(e.target.tagName==='SCRIPT'&&e.target.defer&&!e.target.src.endsWith('/first-view.js')){shown++;progress()}
+  },true);
+  return {images,previews,start,finish};
+})();
 function retryEntry(){
   openingError=true;
   const button=document.querySelector('.begin');
   if(!button)return;
+  Opening.finish(false);
   document.getElementById('motto').textContent=location.protocol==='file:'?
     '请把整个游戏文件夹解压好，再从里面打开。':'有些画面没能送到。请检查网络，再试一次。';
   document.getElementById('enterText').textContent='重新打开';
@@ -27,10 +85,10 @@ window.addEventListener('error',e=>{
   if(e.target?.tagName==='SCRIPT'||e.target?.rel==='stylesheet'||e.error&&!document.querySelector('#title')?.hidden)retryEntry();
 },true);
 document.addEventListener('DOMContentLoaded',()=>{if(openingError)retryEntry()});
-if(location.protocol.startsWith("http")){
-  const m=document.createElement('link');m.rel="manifest";m.href="manifest.webmanifest";document.head.append(m);
-  if(window.isSecureContext && 'serviceWorker' in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+if(location.protocol.startsWith('http')){
+  const m=document.createElement('link');m.rel='manifest';m.href='manifest.webmanifest';document.head.append(m);
 }
+window.assetURL=path=>path;
 </script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="valley.css">
@@ -65,7 +123,7 @@ if(location.protocol.startsWith("http")){
 <link rel="stylesheet" href="haul.css">
 <link rel="stylesheet" href="warehouse.css">
 <link rel="stylesheet" href="rush.css">
-<script>window.assetURL = path => path;</script>
+<script defer src="first-view.js"></script>
 <script defer src="nature.js"></script>
 <script defer src="farm.js"></script>
 <script defer src="life.js"></script>
@@ -128,7 +186,7 @@ if(location.protocol.startsWith("http")){
 <body>
 <main id="game">
 <section id="title" aria-label="晚风谷">
- <span class="edition">去看海吧　·　1.5</span><div class="cover"></div><div class="flecks"></div>
+ <span class="edition">去看海吧　·　1.5.1</span><div class="cover"></div><div class="flecks"></div>
  <div class="intro">
   <svg class="crest" viewBox="0 0 250 58" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
   <path d="M4 42Q44 49 84 40Q117 29 149 44Q187 57 245 39M114 50Q153 26 197 39M54 45L73 38Q94 28 114 34"/>
@@ -139,8 +197,10 @@ if(location.protocol.startsWith("http")){
   <h1>晚风谷</h1>
   <div class="english">Evening Breeze Valley</div>
   <p id="motto">愿你在这里，过上自己喜欢的生活。</p>
+  <progress id="openingBar" aria-label="开局加载进度" max="1" value="0"></progress>
   <button class="begin" data-act="start" disabled><span id="enterText">正在打开院门…</span><i data-i="arrow"></i></button>
-  <button class="small-link" data-act="file" id="loadSave">读入存档</button>
+  <button class="small-link" data-act="file" id="loadSave" hidden>读入存档</button>
+  <button class="small-link" id="retryOpen" hidden>重新加载</button>
  </div>
 </section>
 <section id="world" aria-label="晚风谷" hidden>
@@ -169,7 +229,7 @@ if(location.protocol.startsWith("http")){
  <button class="round back" data-act="leaveView" aria-label="退出观景" hidden><i data-i="back"></i></button>
 </section>
 <section id="fishing" aria-label="溪边钓鱼" hidden></section>
-<button class="round music" data-act="sound" aria-label="声音"></button>
+<button class="round music" hidden data-act="sound" aria-label="声音"></button>
 <div id="modal" hidden>
  <div id="panel" role="dialog" aria-modal="true" aria-label="小院" tabindex="-1"></div>
 </div>
@@ -177,4 +237,5 @@ if(location.protocol.startsWith("http")){
 <div id="fade"></div>
 <input type="file" id="file" accept=".json,application/json" hidden>
 </main>
+<script>Opening.start()</script>
 </body></html>

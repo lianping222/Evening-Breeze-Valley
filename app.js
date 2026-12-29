@@ -72,7 +72,7 @@ function load(){
 }
 function titleText(){
   if(ready)$('#enterText').textContent=invalid?'恢复存档':s?'回到山谷':'走进山谷';
-  $('#motto').textContent=s?s.name+'，'+s.dog+'在等你。':'愿你在这里，过上自己喜欢的生活。';
+  if(ready)$('#motto').textContent=s?s.name+'，'+s.dog+'在等你。':'愿你在这里，过上自己喜欢的生活。';
 }
 function save(){
   if(!s||mode!=='play'||invalid||stale)return;
@@ -128,9 +128,13 @@ async function enter(imported=null){
   const {days}=F.away(next);
   if(imported?fileLegacy:legacy&&legacy<5){Works.start(next);if(window.Ledger)Ledger.start(next)}
   Homecoming.after(next,before);
-  if(!await Air.prepare(next)){
+  const begin=$('.begin');
+  begin.disabled=true;$('#enterText').textContent='正在回到山谷…';
+  const prepared=await Air.prepare(next);
+  begin.disabled=false;titleText();
+  if(!prepared){
     sleeping=false;
-    flash('这幅画面没能打开。'+(imported?'现有进度没有变化。':'请检查游戏文件是否齐全。'),4300);return;
+    flash('这幅画面没能打开。'+(imported?'现有进度没有变化。':'请检查网络后重试。'),4300);return;
   }
   // 先确认新地点能画出来，再替换存档。旧进度和导入预览在此之前都可用。
   if(imported){
@@ -139,7 +143,7 @@ async function enter(imported=null){
   }
   mode='play';screen='';viewing=false;selected=-1;lastPlace='';
   $('#title').hidden=true;$('#world').hidden=false;
-  P.bind(s);S.setState(s);setView(false);S.update(0,{x:0,y:0});S.draw();close();
+  pictures($('#hud'));P.bind(s);S.setState(s);setView(false);S.update(0,{x:0,y:0});S.draw();close();
   sleeping=false;sync();Reunion.refresh();
   const migrated=legacy;legacy=false;
   if(location.hash.startsWith('#rush=')){P.actions.rush();return}
@@ -162,7 +166,7 @@ function form(isEdit){
   show('profile',isEdit?'我和我的金毛':'谁要搬进小院？',
     '<div class="pieces">'+['boy','girl'].map(k=>btn('role','<canvas data-character="'+k+'"></canvas>'+(k==='boy'?'男孩':'女孩'),'choice'+(role===k?' on':''),k)).join('')+'</div>'+
     '<label class="field">你的名字<input id="yourName" maxlength="10" autocomplete="off" placeholder="小禾" value="'+html(prevName)+'"></label>'+
-    '<label class="field"><span><img src="assets/liuyi.webp" alt="" class="avatar">金毛的名字</span><input id="dogName" autocomplete="off" maxlength="10" placeholder="六一" value="'+html(prevDog)+'"></label>'+
+    '<label class="field"><span><img src="'+Opening.images.liuyi.img.src+'" alt="" class="avatar">金毛的名字</span><input id="dogName" autocomplete="off" maxlength="10" placeholder="六一" value="'+html(prevDog)+'"></label>'+
     btn('confirm',isEdit?'保存更改':'带六一回家','primary wide'));
   $('#dogName').addEventListener('input',()=>{if(!editing)$('[data-act="confirm"]').textContent='带'+F.cleanName($('#dogName').value,'六一')+'回家'});
 }
@@ -376,7 +380,7 @@ async function offlineNote(note,repair=false){
       if(!reg)reg=await mgr.register('./sw.js');
       else if(!reg.installing&&!reg.waiting)await reg.update();
     }
-    if(reg?.installing||reg?.active?.state==='activating'||document.readyState!=='complete'){
+    if(reg?.installing||reg?.active?.state==='activating'||!reg&&performance.now()<2300){
       say('busy','正在下载离线版，请先保持联网。');
       setTimeout(()=>offlineNote(note),850);
       return;
@@ -593,10 +597,9 @@ function loop(now){
   requestAnimationFrame(loop);
 }
 load();
-Promise.all([art.ready,Actors.ready,S.ready]).then(()=>{
-  if(openingError){retryEntry();return}
-  ready=true;pictures();titleText();$('.begin').disabled=false;
-  if(s)Air.prepare(s);
+Promise.all([Opening.ready,art.ready,Actors.ready,S.ready]).then(()=>{
+  if(openingError||!Opening.ready){retryEntry();return}
+  ready=true;Opening.finish(true);titleText();$('.begin').disabled=false;
   requestAnimationFrame(loop);
 }).catch(retryEntry);
 })();

@@ -8,14 +8,15 @@
   let natureTimer, suspendTimer;
   const lastPlay = new Map();
   let place='yard';
-  const calls=Object.fromEntries(['rooster','greeting','cluck','snuffle'].map(name=>{
-    const a=new Audio(assetURL('assets/'+name+'.mp3'));
-    a.preload='auto';a.playsInline=true;
-    return [name,a];
-  }));
+  const calls=Object.create(null);
   function call(name,level){
-    const a=calls[name];
     try{
+      if(!calls[name]){
+        const audio=new Audio();
+        audio.playsInline=true;audio.src=assetURL('assets/'+name+'.mp3');
+        calls[name]=audio;
+      }
+      const a=calls[name];
       a.currentTime=0;a.volume=level;
       const p=a.play();if(p)p.catch(()=>{});
     }catch(_){}

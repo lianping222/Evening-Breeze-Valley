@@ -1,5 +1,5 @@
 // 版本与安装目录共同确定缓存名字。整批下载成功之后才切换，保留正在玩的旧页面。
-const version='evening-breeze-yard-150b-'+self.registration.scope;
+const version='evening-breeze-yard-151c-'+self.registration.scope;
 const scenes=["cottage","yard","village","wood","meadow","brook","fishing-dock","fishing-bridge","fishing-pool",
   "garden","lake","ranch","terrace","wheat","kingdom","works"];
 const art=["cover","cover-phone","liuyi","actors-animals","actors-people","locals","farmyard","seated","tackle",
@@ -9,7 +9,7 @@ const art=["cover","cover-phone","liuyi","actors-animals","actors-people","local
   "coast","coast-winter","balcony","rare","rare-animals",
   "worksites","craftspeople","kings-home","new-tools","duck-eggs",
   "plants","street","products","companions","river","harvest"];
-const files=['./',...["index.html","app.js","farm.js","scene.js","nature.js","produce.js","actors.js","air.js",
+const files=['./',...["index.html","first-view.js","app.js","farm.js","scene.js","nature.js","produce.js","actors.js","air.js",
   "world.js","life.js","homestead.js","friends.js","pasture.js","garden.js","fishing.js","angling-view.js",
   "panels.js","garden-book.js","style.css","valley.css","fishing.css","garden.css","lake.js","ranch.js",
   "terrace.js","wheat.js","wheat-book.js","wheat.css","workshop.js","stargaze.js","postcard.js","reunion.js",
@@ -30,8 +30,8 @@ async function missing(cache){
   return [...urls].filter(u=>!saved.has(u));
 }
 async function fill(cache,needed){
-  for(let i=0;i<needed.length;i+=6){
-    const batch=needed.slice(i,i+6).map(u=>new Request(u,{cache:'reload'}));
+  for(let i=0;i<needed.length;i+=2){
+    const batch=needed.slice(i,i+2).map(u=>new Request(u,{cache:'reload',priority:'low'}));
     await cache.addAll(batch);
   }
   if((await missing(cache)).length)throw Error('晚风谷的离线画面还不完整');
@@ -78,7 +78,7 @@ self.addEventListener('fetch',event=>{
   // 从聊天里点开的分享链接可能多了查询参数。只有游戏首页共用同一份离线内容。
   if(req.mode==='navigate'){
     const bare=key.split('?')[0];
-    if(bare===self.registration.scope||bare===self.registration.scope+'index.html')key=bare;
+    if(bare===self.registration.scope||bare===self.registration.scope+'index.html'||bare===self.registration.scope+'play.html')key=bare;
   }
   if(req.method!=='GET'||!urls.has(key))return;
   event.respondWith((async()=>{

@@ -1,22 +1,38 @@
 // 《晚风谷》角色逐帧动画。所有动作按脚底定位，转身时绕相同锚点镜像。
 (() => {
   'use strict';
-  const people = new Image();
-  const animals = new Image(), locals = new Image(), farmyard = new Image(), seated = new Image();
-  function load(image, file) {
-    return new Promise((resolve, reject) => {
-      image.onload = () => resolve();
-      image.onerror = () => reject(new Error('未能载入角色图集 ' + file));
-      image.src = window.assetURL(file);
+  const people='actors-people',animals='actors-animals',locals='locals',farmyard='farmyard',seated='seated';
+  const sheets=new Map(),pending=new WeakMap();
+  const ready=Promise.resolve();
+  // 开局人物随封面到达。原图按实际出场加载，断网时仍可看到人物和金毛。
+  function load(image,file){
+    return new Promise(resolve=>{
+      image.onload=()=>resolve(true);image.onerror=()=>resolve(false);
+      image.src=window.assetURL(file);
     });
   }
-  const ready = Promise.all([
-    load(people, 'assets/actors-people.webp'),
-    load(animals, 'assets/actors-animals.webp'),
-    load(locals, 'assets/locals.webp'),
-    load(farmyard, 'assets/farmyard.webp'),
-    load(seated, 'assets/seated.webp')
-  ]);
+  function picture(id){
+    let q=sheets.get(id);
+    if(!q){
+      const img=new Image();
+      q={img,ready:load(img,'assets/'+id+'.webp'),retry:0};
+      sheets.set(id,q);
+      q.ready.then(ok=>{if(!ok)q.retry=Date.now()+30000});
+    }else if(q.retry&&Date.now()>=q.retry){sheets.delete(id);return picture(id)}
+    return q;
+  }
+  function redraw(ctx,id,q,params){
+    const c=ctx.canvas;
+    if(!c.dataset||!('character' in c.dataset||'item' in c.dataset)||pending.get(c)?.id===id)return;
+    const token={id,item:c.dataset.item,who:c.dataset.character};
+    pending.set(c,token);
+    q.ready.then(ok=>{
+      if(pending.get(c)!==token)return;
+      pending.delete(c);
+      if(!ok||!c.isConnected||c.dataset.item!==token.item||c.dataset.character!==token.who)return;
+      ctx.clearRect(0,0,c.width,c.height);draw(...params);
+    });
+  }
 
   // 源图像素 [左, 上, 右, 下, 锚点X, 地面Y, 等效站立高度]。
   // 锚点跟随重心，避免按外框居中导致跑步和蹲下时人物来回漂移。
@@ -109,7 +125,7 @@
   function prepare(s,place){
     const id=outfit(s,place);
     if(!id||place.startsWith('fishing-'))return;
-    return Promise.all([id,'villagers','seated'].map(key=>garment(key).ready));
+    garment(id);
   }
   function pose(kind, action, t) {
     if (['hen','pig','chick'].includes(kind)) {
@@ -135,14 +151,21 @@
 
   // t 以秒为单位，可传动作开始后经过的时间。height 始终为站立高度。
   function draw(ctx, kind, footX, footY, height, action = 'idle', direction = 1, t = 0, goods = null, outfit = '') {
-    let sheet = kind === 'boy' || kind === 'girl' ? people : localsFrames[kind] ? locals :
+    const id = kind === 'boy' || kind === 'girl' ? people : localsFrames[kind] ? locals :
       kind==='pig'||kind==='chick' ? farmyard : animals;
-    if (!sheet.naturalWidth || !Array.isArray(frames[kind]) || !(height > 0)) return;
+    if (!Array.isArray(frames[kind]) || !(height > 0)) return;
+    const q=picture(id),quick=Opening.images[id];
+    let sheet=q.img,sx=1,sy=1;
+    if(!sheet.complete||!sheet.naturalWidth){
+      redraw(ctx,id,q,arguments);
+      if(!quick)return;
+      sheet=quick.img;sx=sheet.naturalWidth/quick.w;sy=sheet.naturalHeight/quick.h;
+    }
     const frame = pose(kind, action, Math.max(0, t));
     const suit=outfit&&(localsFrames[kind]?'villagers':outfit);
     const clothes=coatFrames[suit]?.[kind];
     const dressed=clothes&&garment(suit).img.naturalWidth;
-    if(dressed)sheet=coats[suit].img;
+    if(dressed){sheet=coats[suit].img;sx=sy=1}
     const [left, top, right, bottom, x, y, unit] = (dressed?clothes:frames[kind])[frame];
     const k = height / unit;
     const w = right - left;
@@ -156,7 +179,7 @@
       const hx=(dx-.198)*height,hy=(-.452+dy)*height;
       Produce.creel(ctx,hx,hy,.345*height,goods,frame===5?.31:-.088);
     }
-    ctx.drawImage(sheet, left, top, w, h, (left - x) * k, (top - y) * k, w * k, h * k);
+    ctx.drawImage(sheet, left*sx, top*sy, w*sx, h*sy, (left - x) * k, (top - y) * k, w * k, h * k);
     if(goods&&frame!==5){
       ctx.save();ctx.scale(height,height);
       if(frame!==0)ctx.translate(.019,-.018);
@@ -173,7 +196,8 @@
   function building(ctx,id,x,y,width){
     const [u,v,w,h]=id==='sty'?[13,829,550,390]:[597,929,626,269];
     const height=h*width/w*(id==='fence'?.67:1);
-    ctx.drawImage(farmyard,u,v,w,h,x-width/2,y-height,width,height);
+    const img=picture(farmyard).img;if(!img.naturalWidth)return;
+    ctx.drawImage(img,u,v,w,h,x-width/2,y-height,width,height);
   }
   const seats={
     boy:[161,17,283,511,76,371],girl:[640,26,285,501,80,361],vera:[1106,26,297,501,83,375],
@@ -187,8 +211,10 @@
     const seat=outdoorSeats[outfit]?.[id];
     const dressed=seat&&garment('seated').img.naturalWidth;
     const [x,y,w,v,ax,ay]=dressed?seat:seats[id],m=h/v;
+    const img=dressed?coats.seated.img:picture(seated).img;
+    if(!img.naturalWidth)return;
     ctx.save();ctx.translate(cx,seatY);ctx.scale(dir,1);
-    ctx.drawImage(dressed?coats.seated.img:seated,x,y,w,v,-ax*m,-ay*m,w*m,h);ctx.restore();
+    ctx.drawImage(img,x,y,w,v,-ax*m,-ay*m,w*m,h);ctx.restore();
   }
   window.Actors = {ready, draw, building, sit, outfit, prepare};
 })();

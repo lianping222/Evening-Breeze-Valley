@@ -55,6 +55,9 @@ python -B tests/gear.py webkit 390 844
 python -B tests/management.py edge 1366 768 file
 python -B tests/king-visit.py webkit 390 844
 python -B tests/king-guide.py edge 1366 768 file
+python -B tests/startup.py webkit --file
+python -B tests/slowlink.py webkit
+python -B tests/update151.py edge
 python -B tests/companions.py edge
 python -B tests/coast.py edge 1366 768 file
 python -B tests/coast.py webkit 390 844
@@ -101,10 +104,12 @@ python -B tests/preview.py all --estate
 
 这些测试覆盖桌面浏览器和手机视口模拟。iPhone 实机仍需单独检查 Safari 地址栏和安全区、键盘、双指缩放、按住收线、锁屏回来后的声音、导出到「文件」和从「文件」读入。真实 Wi-Fi 和公开页面也需分别验收。
 
-当前版本见[《去看海吧》本地试玩核对](1.5.0-本地试玩核对.md)。上版见[《风车与炉火》本地试玩核对](1.4.0-本地试玩核对.md)。前一版见[《湖上有星光》本地试玩核对](1.3.0-本地试玩核对.md)。历史记录有[《等一树花开》本地试玩核对](1.2.0-本地试玩核对.md)。更早的记录见[《溪桥来信》本地试玩核对](1.1.0-本地试玩核对.md)。
+当前版见[1.5.1 首屏优化](1.5.1-首屏优化.md)。1.5.0 见[《去看海吧》本地试玩核对](1.5.0-本地试玩核对.md)。上版见[《风车与炉火》本地试玩核对](1.4.0-本地试玩核对.md)。前一版见[《湖上有星光》本地试玩核对](1.3.0-本地试玩核对.md)。历史记录有[《等一树花开》本地试玩核对](1.2.0-本地试玩核对.md)。更早的记录见[《溪桥来信》本地试玩核对](1.1.0-本地试玩核对.md)。
 
 ## 更新和交付
 
+- 调整开局原图后用 `tests/first-view.ps1 -Encoder <ffmpeg.exe 路径>` 重新制作 `first-view.js`。核对开局清晰度、图集坐标和脚本体积。只更新其他玩法不必重新生成。
+- `tests/startup.py` 对照 faebde1 的独立文件，`tests/slowlink.py` 测实际发布文件，`tests/update151.py` 用原网页分支提交 e8c8022 测同源升级。测试只使用临时存档。
 - `coast.js` 连接渡口、海景旅店和观景。`tide.js`、`sailing.js` 和 `hunting.js` 处理三种活动。`rare.js` 只在跨日时消耗已放入的粮。1.4 原包在 `交付/回退`，旧键为 `.5`。
 - `python -B tests/seaside-preview.py all` 从隔离存档录制海边短片。
 - `works.js` 管建筑生产、雇佣与分段结算。`ledger.js` 和 `outlook.js` 管日账、建材补货与现货试算。`gear.js` 管三种工具，`fishing.js` 对钓位容量和带走数单独计数。
@@ -117,7 +122,7 @@ python -B tests/preview.py all --estate
 - `world.js` 管路线与点击范围。`air.js`、`scene.js`、`actors.js`、`produce.js`、`angling-view.js` 和 `nature.js` 管场景、动作、钓鱼和声音。`app.js` 和 `panels.js` 连接交互、存档与菜单。
 - 增删资源时同步核对 `serve.py` 和 `sw.js` 两份清单。运行文件变更后更换缓存版本，重新运行离线和升级测试。HTTPS 或本机回环地址首次完整缓存后才能断网重开。新版缓存准备好后，关闭该入口的旧标签页再重新打开。
 - `python -B package_game.py` 生成并校验离线包。内容限于运行文件、试玩说明、手机入口、本机服务与相聚模块。项目原画、存档、测试数据及短片均不打包。
-- GitHub Pages 使用独立的 `gh-pages` 分支，网页内容只沿用 `serve.FILES` 和 `.nojekyll`。开发分支和主分支上的修改不会直接改变试玩网页。以上命令不提交、不推送、不发布。
+- GitHub Pages 使用独立的 `gh-pages` 分支，网页文件由 `package_game.site_files()` 从 `serve.FILES` 生成，包含 `.nojekyll` 和同源直达页 `play.html`。网页合并脚本、内联样式与开局图，按实际路径生成离线清单。每次更新运行文件需更换缓存名，发布前在回环地址测试合并产物。开发分支和主分支上的修改不会直接改变试玩网页。以上命令不提交、不推送、不发布。
 - 可选的 `tests/preview.py` 使用 Edge 和 `imageio-ffmpeg`，从测试存档调用实际场景、喂养与钓鱼绘制，取景时隐藏界面，固定一次咬口，再用游戏里的声音剪成短片。运行 `python -B tests/preview.py all` 可重新生成。中间文件在 `.qa/reel`，成片在 `交付`。
 - `python -B tests/preview.py all --garden` 另拍《山坡上的一年》。想单独看取景，可用 `python -B tests/preview.py poster --garden`。三版短片分别保存。
 - `python -B tests/preview.py all --lake` 录《从麦坡到城堡》。王城镜头读无注资模拟的开门前存档，宴会桌上的蛋糕和其他场景使用演示物资。演示存档、原画和测试快捷方式不在游戏交付包中。

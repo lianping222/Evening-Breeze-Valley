@@ -11,12 +11,17 @@
     }
     const img=new Image();
     const ready=new Promise(resolve=>{
-      img.onload=()=>resolve(true);
-      img.onerror=()=>{
+      const timeout=setTimeout(()=>{img.removeAttribute('src');failed()},18000);
+      function done(ok){
+        clearTimeout(timeout);img.onload=img.onerror=null;resolve(ok);
+      }
+      img.onload=()=>done(true);
+      function failed(){
         // 连接恢复后允许重试。绘制循环不应每帧都重复请求一张丢失的图片。
         setTimeout(()=>{if(background.get(name)?.img===img)background.delete(name)},2400);
-        resolve(false);
-      };
+        done(false);
+      }
+      img.onerror=failed;
     });
     img.src=assetURL('assets/'+name+'.webp');
     const item={img,ready};
@@ -27,13 +32,16 @@
   function imageFor(s,name=s.place){
     const suffix=name==='throne'?'':name==='coast'&&F.season(s.day)!==2?'':seasons[F.season(s.day)];
     const layer=load(name+suffix);
-    if(suffix&&(!layer.img.complete||!layer.img.naturalWidth))return load(name).img;
-    return layer.img;
+    if(layer.img.complete&&layer.img.naturalWidth)return layer.img;
+    const quick=window.Opening?.images[name]?.img;
+    if(quick)return quick;
+    return suffix?load(name).img:layer.img;
   }
   async function prepare(s,name=s.place){
     const primary=load(name+(name==='throne'?'':name==='coast'&&F.season(s.day)!==2?'':seasons[F.season(s.day)]));
-    const [seen]=await Promise.all([primary.ready,window.Actors?.prepare(s,name)]);
-    if(seen)return true;
+    window.Actors?.prepare(s,name);
+    if(window.Opening?.images[name]?.img.naturalWidth)return true;
+    if(await primary.ready)return true;
     return load(name).ready;
   }
   let seed=431;

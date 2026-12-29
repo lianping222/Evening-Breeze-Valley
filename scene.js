@@ -4,7 +4,7 @@
 const canvas=document.querySelector('#yard'),g=canvas.getContext('2d',{alpha:false});
 const F=window.Farm,W=window.Valley,H=window.Hearth;
 const {clamp,glow,oval}=Air,{plots}=W, pi=Math.PI,rnd=Math.random;
-const ready=Air.prepare({day:1,place:'cottage'}).then(ok=>{if(!ok)throw Error('未找到小屋画面')});
+const ready=Promise.resolve();
 let zen=false,focus=null,lastPortrait=false,s,t=0,zoom=1,camX=800,camY=450,view=[0,0,1600,900],
   lock=0,walking=false,dir=1,target=null,dog,fx=[],ball=null,people=[],gatherables=[],key='',bench=false,tableGuest='',sweep=false;
 let prints=[],foot=[null,null];

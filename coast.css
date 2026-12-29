@@ -1,5 +1,5 @@
 /* 阳台和渡口共用原画。竖屏保留完整的海平线。 */
-#title .cover{background-image:url(assets/coast.webp);background-position:56% 50%}
+#title .cover{background-image:var(--valley-cover,linear-gradient(#589eb3,#185671 48%,#f5ce99));background-position:56% 50%}
 #title .cover:after{background:linear-gradient(90deg,#082941bd,#182e3e67 36%,transparent 65%),linear-gradient(0deg,#372b252b,transparent 50%)}
 #panel .map-foot{flex-wrap:wrap;gap:6px}
 #panel .coast-way{display:inline-flex;align-items:center;padding:4px 12px;gap:4px;background:linear-gradient(#347c87,#22616d);box-shadow:0 2px 0 #184853;border-color:#154b53}

@@ -21,7 +21,7 @@ ART = ("cover", "cover-phone", "liuyi", "actors-animals", "actors-people", "loca
     "worksites", "craftspeople", "kings-home", "new-tools", "duck-eggs",
        "plants", "street", "products", "companions", "river", "harvest")
 FILES = (
-    "index.html", "app.js", "farm.js", "scene.js", "nature.js", "produce.js", "actors.js", "air.js", "world.js",
+    "index.html", "first-view.js", "app.js", "farm.js", "scene.js", "nature.js", "produce.js", "actors.js", "air.js", "world.js",
     "life.js", "homestead.js", "friends.js", "pasture.js", "garden.js", "fishing.js", "angling-view.js",
     "panels.js", "garden-book.js", "style.css", "valley.css", "fishing.css", "garden.css", "sw.js",
     "lake.js", "ranch.js", "terrace.js", "wheat.js", "wheat-book.js", "wheat.css", "workshop.js",

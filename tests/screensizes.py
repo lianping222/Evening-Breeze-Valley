@@ -39,9 +39,8 @@ def run(g):
     issues=[]
     for w,h in views:
         layout(w,h)
-        cover="assets/coast.webp"
-        assert cover in p.locator(".cover").evaluate("q=>getComputedStyle(q).backgroundImage")
-        assert p.evaluate("""async url=>{const i=new Image();i.src=url;await i.decode();return i.naturalWidth>=900}""",cover)
+        assert p.locator(".cover").evaluate("""q=>{const i=Opening.images.coast.img;
+          const bg=getComputedStyle(q).backgroundImage;return i.naturalWidth>=750&&(bg.includes(i.src)||bg.includes("assets/coast.webp"))}""")
         errors=overlaps("#title button,.music,.edition,h1,.english,#motto")
         if errors:issues.append((w,h,"cover",errors))
         g.shot(f"front-{w}",100)
