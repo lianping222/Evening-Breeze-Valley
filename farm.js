@@ -2,9 +2,10 @@
 (() => {
   'use strict';
 
-  const key='evening-breeze.valley.save.5',lakeKey='evening-breeze.valley.save.4',gardenKey='evening-breeze.valley.save.3',
+  const key='evening-breeze.valley.save.6',millKey='evening-breeze.valley.save.5',
+    lakeKey='evening-breeze.valley.save.4',gardenKey='evening-breeze.valley.save.3',
     previousKey='evening-breeze.valley.save.2',legacyKey='evening-breeze.valley.save.1';
-  const places=['yard','cottage','brook','village','wood','meadow','garden','lake','ranch','terrace','wheat','kingdom','throne','works'];
+  const places=['yard','cottage','brook','village','wood','meadow','garden','lake','ranch','terrace','wheat','kingdom','throne','works','coast'];
   const firstCrops=['tomato','carrot','cabbage','strawberry'];
   const crops=[...firstCrops,'maize'];
   const foods={hen:['maize','grain'],pig:['carrot','maize','grain']};
@@ -133,9 +134,12 @@
   const friend=(s,id)=>id==='neighbor'?neighbor(s):guestNames[id];
   function create(role,name,dog){
     return {
-      v:5,role,name:cleanName(name,'小禾'),dog:cleanName(dog,'六一'),
+      v:6,role,name:cleanName(name,'小禾'),dog:cleanName(dog,'六一'),
       garden:window.Garden?.create()||{},pasture:window.Pasture?.create()||{},
       lake:window.Lake?.restore()||{},stars:window.Stargaze?.restore()||{},
+      rare:window.Rare?.create()||{},
+      coast:window.Coast?.create()||{},tide:window.Tide?.create()||{},
+      sailing:window.Sailing?.create()||{},hunting:window.Hunting?.create()||{},
       works:window.Works?.create()||{},gear:window.Gear?.create()||{},ledger:window.Ledger?.create()||{},
       trail:window.Trail?.create()||{},yearbook:window.Yearbook?.create()||{},requests:window.Requests?.create()||{},
       caravan:window.Caravan?.create()||{},puzzle:window.Puzzle?.create()||{},crown:window.Crown?.create()||{},
@@ -173,7 +177,7 @@
   const mark=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,50}$/.test(v)&&!Object.hasOwn(Object.prototype,v);
   // 全量重建对象以排除导入文件的额外键。兼容原始 v1 的 6 格菜地与 5 类物品。
   function validate(raw){
-    requireValid(raw&&[1,2,3,4,5].includes(raw.v)&&['boy','girl'].includes(raw.role));
+    requireValid(raw&&[1,2,3,4,5,6].includes(raw.v)&&['boy','girl'].includes(raw.role));
     requireValid(typeof raw.name==='string'&&typeof raw.dog==='string');
     const old=raw.v===1,s=create(raw.role,raw.name,raw.dog);
     const scalar=['day','coins','eggs','hens','pet','seen','harvests','sold','decor'];
@@ -313,6 +317,15 @@
         if(window.Gear)s.gear=window.Gear.validate(raw.gear,s);
         if(window.Ledger)s.ledger=window.Ledger.validate(raw.ledger,s);
       }
+      if(raw.v>=6){
+        requireValid(raw.rare&&raw.coast&&raw.tide&&raw.sailing&&raw.hunting);
+        if(window.Rare)s.rare=window.Rare.restore(raw.rare,s.day);
+        if(window.Coast)s.coast=window.Coast.restore(raw.coast,s.day);
+        if(window.Tide)s.tide=window.Tide.restore(raw.tide);
+        if(window.Sailing)s.sailing=window.Sailing.restore(raw.sailing);
+        if(window.Hunting)s.hunting=window.Hunting.restore(raw.hunting,s.day);
+        if(window.Rare)for(const k of Rare.ids)requireValid(!s.rare[k].since||Rare.ready(s,k));
+      }
       if(window.Hopes)s.hopes=window.Hopes.validate(raw.hopes,s);
       if(window.Caravan)s.caravan=window.Caravan.validate(raw.caravan,s);
       if(window.Puzzle)s.puzzle=window.Puzzle.validate(raw.puzzle,s);
@@ -362,6 +375,7 @@
   function rollDay(s,n=1){
     // 雏鸡在第三个清晨长大，次日开始下蛋。关掉页面很久也无需逐日循环。
     morningMeals(s,n);
+    window.Rare?.morning(s,n);
     s.eggs+=s.hens*n;
     for(const days of s.chicks)if(days<=n){
       s.hens++;s.eggs+=n-days;
@@ -578,7 +592,7 @@
     record(s,'dig','小猪用鼻尖拱开松土，下面藏着一颗'+data[k].name+'。');
     return k;
   }
-  window.Farm={key,lakeKey,gardenKey,laying,hasPig,previousKey,legacyKey,places,data,ids,crops,fish,supplies,friends,friend,neighbor,addOnce,note,record,
+  window.Farm={key,millKey,lakeKey,gardenKey,laying,hasPig,previousKey,legacyKey,places,data,ids,crops,fish,supplies,friends,friend,neighbor,addOnce,note,record,
     minuteMs,dayMs,realTime,until,season,historicSeason,yearLength,seasonLength,dayOfSeason,seasonName,skyFor,skyName,snow,dawn,dusk,forecast,trading,isFair,marketSpecial,chance,
     create,validate,cleanName,ripe,stage,hour,clock,night,roosting,tick,advance,newDay,away,travel,plant,buy,tend,sell,quote,price,priceIn,value,available,take,reserve,
     foods,troughSize,foodCount,feed,setAside,takeBack,collect,adopt,fieldCost,canClear,clearField,build,bringPig,dig};

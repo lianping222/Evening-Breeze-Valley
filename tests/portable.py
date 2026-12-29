@@ -60,11 +60,23 @@ def check():
             g.click("kingVisit","kingdom")
             g.p.wait_for_function("KingVisit.active()&&!KingVisit.pose().loading")
             g.raw('[data-tour="exit"]')
-            g.until("s.place==='works'&&!s.crown.royal&&s.v===5")
+            g.until("s.place==='works'&&!s.crown.royal&&s.v===6")
+            g.move("coast");g.click("context");g.page("coast")
+            g.click("balcony");g.page("balcony")
+            g.p.wait_for_function("document.querySelector('.balcony-view')!==null")
+            g.click("coast");g.click("tide");g.page("tide")
+            g.raw(".tide-shore .glint");g.raw('[data-tide="keep"]');g.until("Tide.count(s)===1")
+            g.click("close");g.click("context");g.click("rare","sea");g.click("rareCare","puffin")
+            g.click("rareAdopt","puffin");g.click("rareBuy","puffin-1")
+            g.p.reload(wait_until="load");g.click("start")
+            g.p.wait_for_selector("#world:visible")
+            g.until("s.place==='coast'&&s.rare.puffin.food===1&&Tide.count(s)===1")
+            g.click("context");g.click("sailing");g.page("sailing");g.click("close")
+            g.click("journal");g.click("hunting");g.page("hunting")
             assert not g.errors,g.errors
             local=folder.as_uri()+"/"
             assert all(url.startswith((local,"blob:","data:")) for url in requests),requests
-            print("断网解压启动、收番茄、逛集、下竿、种树、领养橘猫和两次重进存档通过",flush=True)
+            print("断网解压启动、收番茄、逛集、下竿、种树、领养橘猫、海景旅店、赶海、领养、帆船、狩猎和重进存档通过",flush=True)
             ctx.close()
             browser.close()
 

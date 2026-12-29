@@ -25,13 +25,13 @@
     return item;
   }
   function imageFor(s,name=s.place){
-    const suffix=name==='throne'?'':seasons[F.season(s.day)];
+    const suffix=name==='throne'?'':name==='coast'&&F.season(s.day)!==2?'':seasons[F.season(s.day)];
     const layer=load(name+suffix);
     if(suffix&&(!layer.img.complete||!layer.img.naturalWidth))return load(name).img;
     return layer.img;
   }
   async function prepare(s,name=s.place){
-    const primary=load(name+(name==='throne'?'':seasons[F.season(s.day)]));
+    const primary=load(name+(name==='throne'?'':name==='coast'&&F.season(s.day)!==2?'':seasons[F.season(s.day)]));
     const [seen]=await Promise.all([primary.ready,window.Actors?.prepare(s,name)]);
     if(seen)return true;
     return load(name).ready;

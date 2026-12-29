@@ -435,6 +435,8 @@ function distant(){
     g.save();g.translate(734,266);g.transform(1,.105,0,1,0,0);
     Air.water(g,s,t,0,0,567,16,61);g.restore();
   }
+  if(station==='coast'){Coast.surf(s,g,t);return}
+  if(station==='yard'&&Tide.chime(s))Coast.chime(g,t);
   if(station==='lake')Countryside.water(s,g,t,bench);
   if(station==='brook'){
     Air.water(g,s,t,412,389,650,138,92);
@@ -879,7 +881,7 @@ function draw(){
   const list=[],[first,end]=W.plotRange(s);
   for(let i=first;i<end;i++)list.push([plots[i][1],()=>drawPlot(i)]);
   if(target?.points.length&&!target.pathOnly&&!zen)oval(g,...target.points.at(-1),15,6,'#fff5ce9a');
-  farmProps(list);Pasture.paint(s,list,g,t,shade);neighbors(list);
+  farmProps(list);Pasture.paint(s,list,g,t,shade);Rare.paint(s,list,g,t,shade);neighbors(list);
   if(s.place==='garden')hillside(list);
   Reunion.pose({dir,pose:bench?'sit':walking?'walk':lock>t?'work':'idle'});
   Reunion.paint(s,list,g,t,zen);Visiting.paint(s,list,g,t,zen);
@@ -897,7 +899,7 @@ function draw(){
     if(zen&&view[2]<1400)focus=Countryside.boatX(t);
   }else if(bench){
     const seat=bench==='garden'&&Garden.slots[s.garden.layout.indexOf('seat')];
-    const pos=bench==='lake'?[1345,553,168,-1]:seat?[seat[0]-23,seat[1]-50,159,1]:bench==='table'?[649,466,217,1]:bench==='forest'?[1174,348,129,-1]:bench==='porch'?[308,387,158,1]:[366,664,159,1];
+    const pos=bench==='beach'?[1154,604,151,-1]:bench==='lake'?[1345,553,168,-1]:seat?[seat[0]-23,seat[1]-50,159,1]:bench==='table'?[649,466,217,1]:bench==='forest'?[1174,348,129,-1]:bench==='porch'?[308,387,158,1]:[366,664,159,1];
     list.push([pos[1]+76,()=>Actors.sit(g,s.role,...pos,Actors.outfit(s))]);
   }else{
     list.push([s.y,()=>renderActor(s.role,{x:s.x,y:s.y,dir},walking?'walk':lock>t?'work':'idle',personHeight(s.y),t,
@@ -911,6 +913,7 @@ function draw(){
   }
 
   Air.light(g,s,t,lamps[s.place]);windows();bridgeLights();Air.weather(g,s,t);porchFirefly();
+  if(s.place==='coast')Coast.lights(s,g,t);
   if(s.place==='garden')gardenGlow();
   Countryside.light(s,g,t,bench);Reunion.light(s,g,t);
   for(const f of fx){
@@ -928,10 +931,13 @@ function draw(){
 function pick(x,y){
   const hit=([a,b,c,d])=>x>=a&&x<=c&&y>=b&&y<=d;
   if(Math.abs(x-dog.x)<72&&Math.abs(y-dog.y+44)<55)return ['dog'];
+  const companion=Rare.hit(s,x,y);
+  if(companion)return ['rareCare',companion];
   const gath=gatherables.find(k=>Math.abs(k.x-x)<51&&Math.abs(k.y-y-19)<48);
   if(gath)return ['find',gath.key];
   const who=people.find(p=>Math.abs(p.x-x)<65&&y>p.y-personHeight(p.y)-9&&y<p.y+21);
   if(who)return ['talk',who.id];
+  if(s.place==='yard'&&Tide.chime(s)&&Math.abs(x-396)<45&&Math.abs(y-321)<76)return ['chime'];
   const at=Countryside.hit(s,x,y);if(at)return at;
   const animal=Pasture.hit(s,x,y);if(animal)return ['pasture',animal];
   if(s.place==='garden')for(const id of Garden.visitors(s)){
@@ -964,6 +970,7 @@ function rest(where){
   }
   H.enjoy(s,'rest',3);
   if(where==='boat'){ball=null;focus=Countryside.boatX(t);return}
+  if(where==='beach'){focus=1098;ball=null;runDog(1040,674,280,'rest',60);return}
   if(where==='lake'){focus=1306;ball=null;runDog(1215,712,280,'rest',60);return}
   if(where==='garden'){
     const [u,v]=Garden.slots[s.garden.layout.indexOf('seat')];

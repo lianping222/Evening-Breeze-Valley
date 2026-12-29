@@ -8,6 +8,7 @@ from browser import ROOT, serve
 
 
 ARCHIVES={
+    "1.4.0":("晚风谷-风车与炉火-1.4.0.zip","156a7d5ec704b7f60525ac8acc2d22a93746ff2cd025ccaa57529d011e24aed3"),
     "1.1.0":("晚风谷-溪桥来信-1.1.0.zip","84a17b0f7a9564d78f237ec32dfdc4eae6c34637ca0a81e177a4a7f191dc5a5e"),
     "1.2.0":("晚风谷-等一树花开-1.2.0.zip","d26dd3af8c892753a5314dd1d2a08a3c4243d69c4c74851424d9f3b455857c41"),
     "1.3.0":("晚风谷-湖上有星光-1.3.0.zip","8b4f1571f8541b96139465e3afd254cb1e5100990d8113a619256107352b1912"),
@@ -98,7 +99,7 @@ def seed_13(page):
 
 def verify_13(page,legacy,after):
     before=json.loads(legacy)
-    assert before["v"]==4 and after["v"]==5
+    assert before["v"]==4 and after["v"]==6
     assert before["crown"]["seen"]-before["crown"]["start"]==5*86400000
     assert after["crown"]["start"]==before["crown"]["start"]
     assert after["crown"]["parts"]==before["crown"]["parts"]==[0]
@@ -144,10 +145,80 @@ def verify_13(page,legacy,after):
         R.available(s,R.herd(s,'hen')[0])===3&&Works.ready(s)===0&&
         Works.level(s,'lumberyard')===1&&Works.ids.slice(1).every(k=>!Works.level(s,k))&&
         Math.abs(s.works.lumberyard.at-((s.day-1)*1440+s.minute))<3&&
-        Gear.ids.every(k=>Gear.level(s,k)===1)&&Farm.validate(s).v===5;
+        Gear.ids.every(k=>Gear.level(s,k)===1)&&Farm.validate(s).v===6;
+    }""",after)
+
+
+def seed_14(page):
+    # 用 1.4 正式版开工、领料、雇人。保留已经做完一部分的合同，能查出迁入时误清工场和账本。
+    return page.evaluate("""()=>{
+      const F=Farm,R=Ranch,W=Works,s=F.create('boy','阿禾','杏子');
+      const ok=(x,label)=>{if(!x)throw Error('1.4 样例未能完成 · '+label)};
+      const go=k=>ok(F.travel(s,k,790,640),k);
+      ok(s.v===5&&F.key==='evening-breeze.valley.save.5','版本');
+      const stamp=Date.now()-7200000;
+      Crown.clock(s,stamp-5*86400000);
+      s.coins=474;s.bag.wood=45;s.bag.maize=8;s.ranch.stock.stone=12;
+      Ledger.observe(s);
+      go('village');ok(F.adopt(s,false)&&F.adopt(s,false),'母鸡');
+      go('ranch');ok(R.rename(s,-1,'花卷'),'常住名字');
+      ok(R.upgrade(s,'duck'),'鸭舍');
+      const a=R.adopt(s,'duck','船长');
+      ok(a&&R.feed(s,a.id),'白鸭加餐');
+      go('garden');ok(Garden.plant(s,'老院子','明年一起回来看。'),'种树');
+      go('works');ok(W.build(s,'quarry')&&W.build(s,'lumberyard'),'两处工场');
+      ok(Gear.upgrade(s,'can'),'洒水壶');
+      F.advance(s,21*1440+540);
+      const pack=W.collect(s);
+      ok(pack.wood===27&&pack.stone===15,'领取工场材料');
+      go('ranch');ok(R.collect(s,a.id).duckEgg===3,'鸭蛋');
+      ok(F.reserve(s,'duckEgg',1),'留菜');
+      ok(Warehouse.move(s,'duckEgg','in',1)===1,'鸭蛋入库');
+      go('works');
+      ok(W.hire(s,'lumberyard',3),'雇工');
+      F.advance(s,60);
+      s.bag.egg=13;s.seeds.carrot=7;s.decor=3;s.weather='sun';
+      s.plots[1]={id:'carrot',age:11,watered:true};
+      s.stamp=stamp;Crown.clock(s,stamp);Ledger.observe(s);
+      const original=F.validate(JSON.parse(JSON.stringify(s)));
+      ok(s.day===22&&s.minute===990&&s.coins===264,'时间和余额');
+      ok(W.amount(original,'lumberyard')===.75&&W.timeLeft(original,'lumberyard')===4260,'雇期进度');
+      ok(original.ledger.pages.length===14&&original.ledger.pages[0].wages===54,'经营账本');
+      const json=JSON.stringify(original);
+      localStorage.setItem(F.key,json);localStorage.setItem(F.key+'.audio','0');
+      for(const k of [F.legacyKey,F.previousKey,F.gardenKey,F.lakeKey]){
+        localStorage.setItem(k,'{"v":1}');localStorage.setItem(k+'.audio','1');
+      }
+      return json;
+    }""")
+
+
+def verify_14(page,legacy,after):
+    before=json.loads(legacy)
+    assert before["v"]==5 and after["v"]==6
+    assert page.evaluate("Farm.millKey==='evening-breeze.valley.save.5'&&localStorage.getItem(Farm.millKey)")==legacy
+    assert 359<after["minute"]-before["minute"]<380, "离线两小时，需补算约 360 个谷中分钟"
+    assert after["plots"][1]=={"id":"carrot","age":120,"watered":True}
+    assert after["crown"]["start"]==before["crown"]["start"]
+    assert after["crown"]["seen"]>=before["crown"]["seen"]+7200000
+    for key in ("role","name","dog","day","coins","seeds","hens","bag","kept","granary","warehouse",
+                "ranch","gear","piers","rodDay","garden","works","ledger"):
+        assert before[key]==after[key],key
+    assert after["ledger"]["pages"][0]["made"]["wood"]==27
+    assert after["ledger"]["pages"][0]["wages"]==54
+    assert after["ranch"]["residentNames"][0]=="花卷" and after["ranch"]["animals"][0]["first"]==22
+    assert after["bag"]["duckEgg"]==2 and after["kept"]["duckEgg"]==after["warehouse"]["stock"]["duckEgg"]==1
+    assert page.evaluate("""s=>{
+      const minutes=s.minute-930;
+      return Gear.level(s,'can')===2&&Ranch.herd(s,'duck')[0].name==='船长'&&
+        Works.ready(s,'lumberyard')===5&&Works.ready(s,'quarry')===1&&
+        Math.abs(Works.amount(s,'lumberyard')-minutes*18/1440)<.00001&&
+        Math.abs(Works.timeLeft(s,'lumberyard')-(4320-minutes))<.00001&&
+        Sailing.count(s)===0&&Farm.validate(s).v===6;
     }""",after)
 
 
 if __name__=="__main__":
     from offline import upgrade
-    upgrade(sys.argv[1] if len(sys.argv)>1 else "edge",interrupted=True,from_13=True)
+    upgrade(sys.argv[1] if len(sys.argv)>1 else "edge",interrupted=True,
+            from_13="--from-1.4" not in sys.argv,from_14="--from-1.4" in sys.argv)

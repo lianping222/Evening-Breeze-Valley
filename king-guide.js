@@ -6,7 +6,7 @@
   const sections={
     cottage:'窗边小屋',yard:'我的小院',meadow:'屋后草甸',wheat:'金穗麦坡',terrace:'云上梯田',
     ranch:'风车牧场',street:'工坊街',works:'山麓工场',garden:'山坡花园',wood:'松影林',
-    brook:'白桦溪桥',lake:'星镜湖',village:'钟楼小镇',kingdom:'国王城堡',throne:'王座大厅'
+    brook:'白桦溪桥',lake:'星镜湖',coast:'白帆渡口',village:'钟楼小镇',kingdom:'国王城堡',throne:'王座大厅'
   };
   const groups=['全部','田地','房屋','牧场','工坊','工具','花园','王城'];
   const own=(a,k)=>Object.prototype.hasOwnProperty.call(a,k);
@@ -46,6 +46,7 @@
       default:{
         const aliases={
         garden:'garden-tree',treeBook:'garden-tree',wild:'gift-easel',lake:'home-boathouse',boatRide:'shore',
+        sailing:'sea-sail',tide:'sea-pool',balcony:'sea-inn',beach:'sea-inn',rare:'sea-pals',rareCare:'sea-pals',hunting:'tracks',
         stargaze:'stars',crown:'crown',royalHall:'throne',castle:'castle-hall',street:'shop-bakery',
         mill:'castle-windmill',workshop:'shop-bakery',works:'works-lumberyard',warehouse:'store',haul:'haul',
         bed:'home-cottage',table:'home-cottage',mail:'home-cottage',cook:'home-cottage',
@@ -178,6 +179,16 @@
       {description:'邻居的四张纸条各有几种完成方式。每天 20:30 至次日 05:00 能请朋友来坐。'});
     add('stars','lake',6,'scope','四季星图',Stargaze.count(s),Stargaze.total,'连好 '+Stargaze.count(s)+' 幅星图。','四季的星星都收进了画册。',['stargaze'],'',
       {description:'白天也能翻看。跟着金圈，从一颗星连到下一颗。'});
+    const tide=Tide.count(s),marks=Sailing.count(s),pals=Rare.count(s),pictures=Hunting.count(s);
+    add('sea-sail','coast',6,'boat','白帆航印',marks,3,'已收集 '+marks+' 枚航印。','从燕尾礁一直航行到晚灯岛。',['sailing'],'',
+      {description:'点水面或红旗掌舵。到鲸背湾，停一会儿看鲸鱼。'});
+    add('sea-pool','coast',6,'shell','潮池图鉴',tide,12,'画下了 '+tide+' 种。','三片潮池都找过了。',['tide'],'',
+      {description:'点水泡和闪光处。每个潮池都有一种可以带走的空壳。'});
+    add('sea-inn','coast',6,'house','海景旅店',+!!s.coast.stay,1,s.coast.stay?'已看过晚霞。':'还没住过。','阳台上有一张看海的桌子。',['balcony']);
+    add('sea-pals','coast',3,'cria','稀有伙伴',pals,6,'认识了 '+pals+' 位。','六位伙伴都安了家。',['rare','sea'],'',
+      {description:'陆地从第一回收菜开始，海边从第一张潮池小画开始。'});
+    add('tracks','wood',6,'compass','林间相册',pictures,12,'拍到了 '+pictures+' 张。','收齐三种动物的四季照片。',['hunting'],'',
+      {description:'看足迹，选好位置。相机可以一直用。'});
     const built=Crown.found(s),i=s.crown.parts.length,n=built?7:i,days=i*5;
     const req=built?[]:Crown.goals(s,i).filter(([,v,need])=>v<need).map(([name,v,need])=>name+' '+v+' / '+need);
     if(!built&&Crown.remain(s,i)>0)req.push('需要住满 '+days+' 个现实日。还要'+F.realTime(Crown.remain(s,i)/F.minuteMs)+'。');

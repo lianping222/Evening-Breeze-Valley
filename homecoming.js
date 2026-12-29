@@ -22,6 +22,10 @@ function current(s){
   if(s.granary.found){
     add('snack',s.granary.found,'mushroom','小猪找到的牛肝菌','朵','给它加餐后留下的。','seePig');
   }
+  if(window.Rare&&s.rare)for(const k of Rare.ids){
+    const q=Rare.animals[k];
+    add('rare-'+k,s.rare[k].stock,q.icon,q.name+' · '+q.product,'份','产物已经收好。可以看食槽或卖出。','rare',q.side);
+  }
   const p=s.pasture;
   if(p?.cow&&p.milked!==s.day)add('milk',2+Number(p.cowTreat===s.day),'milk','草甸的鲜奶','瓶','只算今天能挤的奶。','pasture','cow');
   if(p?.sheep&&s.day-(p.sheared||p.sheep)>=3)add('wool',1+Number(p.sheepTreat>p.sheared),'wool','草甸的羊毛','捆','羊毛长齐了，可以剪了。','pasture','sheep');

@@ -5,7 +5,7 @@ global.window=global;
 for(const file of ['farm','life','homestead','friends','pasture','garden','fishing','air','world',
   'lake','ranch','terrace','wheat','workshop','stargaze','haul','warehouse','rush','tiers','works',
   'gear','ledger','hopes','caravan','puzzle','trail','crown','charter','requests','yearbook',
-  'homecoming','king-guide','king-visit'])require('../'+file+'.js');
+  'homecoming','coast','hunting','rare','tide','sailing','king-guide','king-visit'])require('../'+file+'.js');
 const K=KingGuide,F=Farm,make=()=>F.create('boy','阿禾','六一');
 const entry=(s,k)=>K.items(s).find(q=>q.key===k);
 const clone=s=>JSON.parse(JSON.stringify(s));

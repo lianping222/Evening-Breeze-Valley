@@ -1,0 +1,130 @@
+/* 俯身看潮池时，保留原有的关闭按钮。落点按水面宽高百分比定位。 */
+#modal:has(.tide-page){padding:0;background:#339487;backdrop-filter:none;-webkit-backdrop-filter:none}
+#panel.tide-page{
+  position:absolute;inset:0;width:100%;height:100%;max-height:none;padding:0;border:0;border-radius:0;overflow:hidden;
+  background:#339487;animation:none;box-shadow:none;color:#fdf9df;--tp-size:clamp(42px,6vmin,53px);
+  --tp-ink:#204e4d;--tp-glass:#0c4351e8;--tp-gold:#ffe5a9
+}
+#panel.tide-page h2{display:none}
+.tide-window,.tide-window>canvas,.tide-coast,.tide-album,.tide-light{position:absolute;inset:0;width:100%;height:100%}
+.tide-coast{
+  display:grid;grid-template-rows:auto 1fr auto;
+  padding:var(--top) var(--right) var(--bottom) var(--left);
+}
+#panel.tide-page .close,.tide-head button,.tide-bottom button,.tide-end button{
+  min-height:var(--tp-size);padding:0 1.13em;white-space:nowrap;letter-spacing:.05em;
+  border-radius:60px;border:1px solid #f7f9d881;background:var(--tp-glass);color:#fff8dc;
+  font-size:clamp(14px,2.1vmin,18px);box-shadow:inset 0 1px 1px #ffffff2e,0 3px 9px #002d3e40
+}
+#panel.tide-page .close{
+  z-index:1;width:var(--tp-size);height:var(--tp-size);top:var(--top);right:var(--right);padding:0
+}
+.tide-head,.tide-bottom,.tide-story,.tide-end,.tide-bottom nav{display:flex;align-items:center;gap:10px}
+.tide-head{margin-right:calc(var(--tp-size) + 10px)}
+.tide-head span{
+  margin-right:auto;font:700 clamp(21px,4.3vmin,40px)/1.3 var(--hand);color:#fff9dc;letter-spacing:.11em;
+  text-shadow:0 2px 4px #143d49,0 1px 10px #143d49
+}
+.tide-head .ready,.tide-story button,.tide-bottom button[aria-current="true"],.tide-end [data-tide="deal"]{
+  font-weight:bold;color:#5a3c23;background:linear-gradient(#fff4c6,var(--tp-gold));border-color:#fff4c6
+}
+.tide-bottom{justify-content:space-between;align-items:flex-end}
+.tide-story{
+  text-align:left;max-width:min(53%,590px);background:var(--tp-glass);padding:10px 18px;
+  border-radius:20px;box-shadow:0 4px 14px #17383d57;border:1px solid #e7ffd88f;
+  font:clamp(17px,2.4vmin,22px)/1.5 var(--hand);min-height:calc(var(--tp-size) + 16px)
+}
+.tide-story b{color:var(--tp-gold);margin-right:.7em;white-space:nowrap}
+.tide-story button{font-family:"PingFang SC","Microsoft YaHei",sans-serif;flex:none;margin-right:-8px}
+.tide-bottom nav button{position:relative}
+.tide-bottom nav svg{width:28px;position:absolute;top:-16px;right:1px;transform:rotate(17deg)}
+.tide-light b{position:absolute;width:5px;height:5px;border-radius:50%;background:#fffee4;box-shadow:0 0 9px 4px #fdffd775;animation:tide-twinkle 4.3s ease-in-out infinite}
+@keyframes tide-twinkle{0%,72%,100%{opacity:.08;transform:scale(.65)}85%{opacity:.96;transform:scale(1.12)}}
+.tide-shore{position:relative;min-height:0;min-width:0}
+.tide-shore button{
+  position:absolute;width:clamp(62px,19vmin,158px);aspect-ratio:1;margin:0;border-radius:50%;
+  transform:translate(-50%,-50%)!important
+}
+.tide-shore button span,.tide-shore i{display:block;position:absolute;inset:0}
+.tide-shore svg{display:block;width:100%;height:100%;filter:drop-shadow(1px 7px 3px #083f4d6e)}
+.tide-shore button:before,.tide-shore button:after{
+  content:"";position:absolute;inset:24% 0 10%;border-radius:50%;border:2px solid #fffde3ac;
+  box-shadow:inset 0 5px 4px #d7ffec73,0 2px 4px #1c536163;animation:tide-ring 3.4s ease-out infinite;
+  animation-delay:var(--delay)
+}
+.tide-shore button:after{animation-delay:calc(var(--delay) - 1.7s)}
+@keyframes tide-ring{0%{transform:scale(.41);opacity:0}40%{opacity:.95}100%{transform:scale(1.51);opacity:0}}
+.tide-shore :is(.glint,.bubbles) span{opacity:.4;transform:scale(.65) rotate(13deg);filter:blur(1.7px)}
+.tide-shore .sketched{opacity:.78}
+.tide-shore .sketched span{animation:tide-bob 4s ease-in-out infinite;animation-delay:var(--delay)}
+@keyframes tide-bob{0%,100%{transform:translateY(3px) scale(.78) rotate(-8deg)}50%{transform:translateY(-5px) scale(.78) rotate(7deg)}}
+.tide-shore .sketched:before,.tide-shore .sketched:after{display:none}
+.tide-shore .uncovered{background:radial-gradient(closest-side,#ffffdfb8,transparent)}
+.tide-shore .uncovered span{animation:tide-pop .3s ease-out both}
+@keyframes tide-pop{0%{transform:scale(.55) rotate(15deg)}100%{transform:scale(1.1)}}
+.tide-shore .glint i{inset:10%;filter:drop-shadow(0 0 8px #fff7b0);animation:tide-glint 2.2s ease-in-out infinite}
+@keyframes tide-glint{0%,100%{transform:scale(.67)}50%{transform:scale(1.1) rotate(12deg)}}
+.tide-shore .bubbles b{
+  width:26%;aspect-ratio:1;position:absolute;left:35%;top:44%;border-radius:50%;border:1px solid #edffff;
+  background:radial-gradient(circle at 29% 24%,#fff 6%,transparent 20%,#b3fff844 44%,#a8fff8bb);
+  box-shadow:inset 0 -2px 4px #ffffedc2,1px 2px 3px #0b3a4f7a;animation:tide-bubble 2.7s ease-in-out infinite
+}
+.tide-shore .bubbles b:nth-child(2){width:17%;left:56%;top:27%;animation-delay:-1.2s}
+.tide-shore .bubbles b:nth-child(3){width:12%;left:31%;top:17%;animation-delay:-2s}
+@keyframes tide-bubble{0%,100%{transform:translate(3px,5px)}50%{transform:translate(-2px,-8px)}}
+.tide-album{
+  display:grid;justify-items:center;align-items:safe center;overflow:auto;background:#002d3fbc;
+  padding:var(--top) max(calc(1.5 * var(--tp-size)),var(--right)) var(--bottom) max(calc(1.5 * var(--tp-size)),var(--left))
+}
+.tide-leaf{width:min(100%,760px);padding:20px;border:3px solid #ffe7ba;border-radius:28px;background:#fff6db;color:var(--tp-ink)}
+.tide-caption{font:700 clamp(22px,3.7vmin,31px)/1.25 var(--hand);letter-spacing:.1em;margin-bottom:12px}
+.tide-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.tide-cards>*{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 1px;
+  border-radius:17px;background:#f7e8c4;border:1px solid #ddc793;font-size:15px;line-height:1.2
+}
+.tide-cards span,.tide-cards svg{height:min(11vh,93px);aspect-ratio:1}
+.tide-cards span{display:grid;place-items:center;font:italic 700 32px/1 Georgia;color:#aa8252}
+.tide-cards button:has(span){background:repeating-linear-gradient(45deg,#23636c,#23636c 5px,#286b76 5px,#286b76 8px);box-shadow:inset 0 0 0 4px #3e8790}
+.tide-cards button span{color:#fff2c6}
+.tide-cards button:disabled{opacity:.65;border-color:#5ea99b;background:#bfe7d6}
+.tide-end{margin-top:14px;text-align:left;justify-content:flex-end}
+.tide-end div{margin-right:auto}
+@media(orientation:portrait){
+  .tide-bottom{flex-direction:column;align-items:center;gap:14px}
+  .tide-story{max-width:none;width:100%;justify-content:space-between;padding:9px 16px;font-size:clamp(15px,4vw,21px)}
+  .tide-bottom nav{justify-content:center}
+  .tide-shore button{width:clamp(74px,26vmin,153px)}
+  .tide-album{padding:calc(var(--top) + var(--tp-size) + 7px) var(--right) var(--bottom) var(--left)}
+  .tide-cards{grid-template-columns:repeat(3,1fr)}
+  .tide-cards span,.tide-cards svg{height:min(9vh,19vw,95px)}
+  .tide-end{flex-wrap:wrap;justify-content:center;gap:7px}
+  .tide-end div{text-align:center;width:100%}
+}
+@media(max-height:570px) and (orientation:landscape){
+  .tide-story{padding:6px 13px;font-size:15px;min-height:48px}
+  .tide-story button{min-height:36px}
+  .tide-leaf{padding:9px 12px}
+  .tide-caption{font-size:19px;margin-bottom:6px}
+  .tide-cards{gap:5px}
+  .tide-cards>*{flex-direction:row;padding:4px 1px;font-size:13px;border-radius:10px}
+  .tide-cards span,.tide-cards svg{height:clamp(34px,14vh,70px)}
+  .tide-end{margin-top:6px;font-size:13px}
+}
+@media(max-width:740px){
+  .tide-head,.tide-bottom nav{gap:6px}
+  .tide-head{margin-right:calc(var(--tp-size) + 6px)}
+  .tide-head span{font-size:18px;letter-spacing:0}
+  .tide-head button,.tide-bottom button,.tide-end button{padding:0 .76em;letter-spacing:0;font-size:14px}
+  .tide-leaf{padding:10px}
+  .tide-cards{gap:5px}
+  .tide-cards>*{padding:4px 1px;font-size:13px;border-radius:12px}
+  .tide-end{font-size:14px}
+}
+@media(max-width:365px){
+  .tide-head span{font-size:16px}
+  .tide-head button{padding:0 8px;font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){
+  .tide-window *,.tide-window *:before,.tide-window *:after{animation:none!important}
+}

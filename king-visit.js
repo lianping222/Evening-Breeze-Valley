@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const F=window.Farm;
-  const places=['cottage','yard','meadow','wheat','terrace','ranch','street','works','garden','wood','brook','lake','village','kingdom','throne'];
+  const places=['cottage','yard','meadow','wheat','terrace','ranch','street','works','garden','wood','brook','lake','coast','village','kingdom','throne'];
   const seasons=['夏','秋','冬','春'],days=[184,191,199,206],hours=[['晨光',420],['午后',930],['落日',1095],['星夜',1275]];
   const title=k=>k==='street'?'工坊街':Valley.places[k].title;
   const name=k=>k==='street'?'ranch':k;
@@ -38,6 +38,9 @@
       layout:['seat','border','lamppost','easel','feast','springPool'],hare:[2,9,17,24],deer:[3,10,18,25]});
     for(const k of Garden.ids)s.garden.pages[k]=3;
     Object.assign(s.lake,{opened:1,work:Lake.jobs.map((q,i)=>({day:i+2,method:'walk',choice:[0,1,2,0][i]})),nights:[6,8,16,23]});
+    s.coast.stay=1;s.sailing.marks=3;
+    if(window.Rare)for(const k of Rare.ids)s.rare[k].since=1;
+    Object.assign(s.tide,{marks:[15,15,15],bell:1});
     for(const q of Stargaze.charts)s.stars.marks[q.id]=q.points.length;
     s.warehouse.level=Warehouse.tiers.length;s.haul.level=Haul.tiers.length;
     for(const k of Gear.ids)s.gear[k]=4;

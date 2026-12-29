@@ -1,0 +1,199 @@
+// 运行 node --test tests/rare.test.cjs。通过收菜、潮池、出海和谷中时钟分别走完两条领养路线。
+const test=require('node:test');
+const assert=require('node:assert/strict');
+global.window=global;
+for(const id of ['farm','life','homestead','friends','pasture','garden','stargaze','lake','ranch','terrace',
+  'wheat','workshop','warehouse','haul','works','ledger','tide','sailing','hunting','coast','rare'])require('../'+id+'.js');
+const {Farm:F,Rare:R,Haul:H}=window;
+const clone=s=>JSON.parse(JSON.stringify(s));
+const make=()=>F.create('girl','小禾','六一');
+function reload(s){
+  const next=F.validate(clone(s));assert.deepEqual(next,s);return next;
+}
+function readyFarm(){
+  const s=make();s.coins=900;Ledger.start(s);
+  assert.ok(F.buy(s,'carrot',20));Ledger.observe(s);
+  assert.equal(F.tend(s,0),'harvest');return s;
+}
+function harvest(s,n){
+  while(s.harvests<n){
+    assert.ok(F.plant(s,0,'carrot'));F.advance(s,F.data.carrot.time);
+    assert.equal(F.tend(s,0),'harvest');
+  }
+}
+function chart(s,n){
+  for(let i=Tide.count(s);i<n;i++){
+    s.tide.pool=i>>2;assert.ok(Tide.find(s,i));
+  }
+}
+function sail(s,n){
+  for(let i=Sailing.count(s);i<n;i++){
+    const boat=Sailing.launch(i);Sailing.steer(boat,Sailing.stops[i].lane);
+    for(let t=0;t<600&&!boat.arrived;t++)Sailing.sail(boat,1/60);
+    assert.ok(Sailing.stamp(s,boat));
+  }
+}
+function family(){
+  const s=readyFarm();harvest(s,20);chart(s,8);sail(s,3);
+  for(const [a,b,n] of [['rabbit','puffin',3],['quail','otter',7],['peacock','seal',1]]){
+    for(const k of [a,b]){
+      assert.ok(R.adopt(s,k));assert.ok(R.feed(s,k,n,true));
+    }
+    F.advance(s,n*1440);
+  }
+  assert.equal(R.count(s),6);return reload(s);
+}
+
+test('陆地伙伴按收菜次数和实际吃饱天数解锁，三位都能免费领养，重复领养不重置',()=>{
+  let s=readyFarm();
+  const coins=s.coins;
+  assert.ok(R.adopt(s,'rabbit','  <团子>  '));assert.equal(s.rare.rabbit.name,'团子');
+  assert.equal(s.coins,coins);assert.ok(R.feed(s,'rabbit',3,true));
+  F.advance(s,2880);assert.ok(!R.ready(s,'quail'));
+  F.advance(s,1440);assert.equal(s.rare.rabbit.days,3);assert.ok(!R.adopt(s,'quail'));
+  harvest(s,4);assert.ok(!R.ready(s,'quail'));harvest(s,5);s=reload(s);
+  assert.ok(R.adopt(s,'quail',''));assert.equal(s.rare.quail.name,'小麦');
+  assert.ok(R.feed(s,'quail',7,true));F.advance(s,6*1440);
+  assert.ok(!R.ready(s,'peacock'));F.advance(s,1440);harvest(s,19);
+  assert.ok(!R.adopt(s,'peacock'));harvest(s,20);
+  const balance=s.coins;
+  assert.ok(R.adopt(s,'peacock'));assert.equal(s.coins,balance);
+  assert.equal(R.count(s,'land'),3);assert.equal(R.count(s,'sea'),0);
+  const before=clone(s);
+  for(const k of ['rabbit','quail','peacock'])assert.ok(!R.adopt(s,k,'换名字'));
+  assert.deepEqual(s,before);reload(s);
+});
+
+test('海岸伙伴依次需要图鉴、喂养和航印。第八页和第三枚航印缺一不可',()=>{
+  let s=make();s.coins=250;Ledger.start(s);
+  assert.ok(!R.adopt(s,'puffin'));chart(s,1);assert.ok(R.adopt(s,'puffin'));
+  assert.ok(R.feed(s,'puffin',3,true));F.advance(s,4320);
+  assert.ok(!R.adopt(s,'otter'));sail(s,1);assert.ok(R.adopt(s,'otter'));
+  assert.ok(R.feed(s,'otter',7,true));chart(s,7);sail(s,2);F.advance(s,6*1440);
+  const stillYoung=clone(s);chart(stillYoung,8);sail(stillYoung,3);
+  assert.ok(!R.ready(stillYoung,'seal'));F.advance(s,1440);s=reload(s);
+  const short=clone(s);chart(short,8);assert.ok(!R.ready(short,'seal'));
+  sail(s,3);assert.ok(!R.adopt(s,'seal'));chart(s,8);
+  const coins=s.coins;assert.ok(R.adopt(s,'seal','雪堆'));assert.equal(s.coins,coins);
+  assert.equal(R.count(s,'land'),0);assert.equal(R.count(s,'sea'),3);
+  s.tide.pool=0;assert.ok(Tide.again(s));assert.equal(Tide.count(s),8);
+  assert.ok(R.ready(s,'seal'));reload(s);
+});
+
+test('午夜才吃一份，空槽保留库存和天数，补喂从下一次午夜开始，不追扣空缺的日粮',()=>{
+  let s=readyFarm();assert.ok(R.adopt(s,'rabbit'));
+  s.bag.carrot=4;assert.ok(R.feed(s,'rabbit',2));assert.equal(s.bag.carrot,2);
+  const state=()=>{const {food,days,stock}=s.rare.rabbit;return [food,days,stock]};
+  F.advance(s,1439.5-s.minute);assert.deepEqual(state(),[2,0,0]);
+  s=reload(s);F.advance(s,.5);assert.deepEqual(state(),[1,1,1]);
+  F.advance(s,1440);assert.deepEqual(state(),[0,2,2]);
+  F.advance(s,1440*15+1439);s=reload(s);assert.deepEqual(state(),[0,2,2]);
+  assert.ok(!R.ready(s,'quail'));assert.ok(R.feed(s,'rabbit',1));assert.deepEqual(state(),[1,2,2]);
+  F.advance(s,1);assert.deepEqual(state(),[0,3,3]);assert.equal(s.bag.carrot,1);
+  F.advance(s,4320);assert.deepEqual(state(),[0,3,3]);reload(s);
+});
+
+test('两条路线同时备满七天，长期离线和逐日推进结果相同，回拨时钟不重复发放',()=>{
+  let s=family();
+  const before=clone(s.rare),bag=clone(s.bag),cost=R.ids.reduce((n,k)=>n+R.animals[k].cost*7,0);
+  s.coins=cost;Ledger.start(s);
+  for(const k of R.ids){
+    assert.ok(R.feed(s,k,7,true));assert.ok(!R.feed(s,k,1,true));
+  }
+  assert.equal(s.coins,0);assert.equal(s.ledger.pages[0].spent,cost);
+  assert.deepEqual(s.bag,bag);assert.equal(H.left(s),5);
+  const start=1700000000000,end=start+F.dayMs*500;s.stamp=start;s=reload(s);
+  const split=clone(s);for(let n=0;n<365;n++)F.advance(split,1440);
+  assert.equal(F.away(s,end).days,365);assert.deepEqual(s.rare,split.rare);
+  for(const k of R.ids){
+    assert.equal(s.rare[k].food,0);assert.equal(s.rare[k].stock,before[k].stock+7);
+    assert.equal(s.rare[k].days,before[k].days+7);
+  }
+  assert.ok(!R.feed(s,'seal',1,true));
+  F.away(s,start);F.away(s,end);assert.deepEqual(s.rare,split.rare);reload(s);
+});
+
+test('预留的菜和鱼不进食槽。多份日粮整批扣除，手写货单同步减少，旧档保留原预留',()=>{
+  const old=readyFarm();old.bag.carrot=8;assert.ok(F.reserve(old,'carrot',5));
+  old.v=5;for(const k of ['rare','tide','sailing','coast','hunting'])delete old[k];
+  const s=F.validate(clone(old));assert.deepEqual(s.rare,R.create());
+  assert.deepEqual(s.kept,old.kept);assert.deepEqual(s.bag,old.bag);assert.equal(s.coins,old.coins);
+  assert.ok(R.adopt(s,'rabbit'));H.manual(s,true);assert.ok(H.set(s,'carrot',3));
+  assert.ok(F.travel(s,'village',700,600));assert.equal(H.list(s).carrot,3);
+  assert.ok(!R.feed(s,'rabbit',4));assert.ok(R.feed(s,'rabbit',2));assert.equal(H.list(s).carrot,1);
+  assert.equal(s.kept.carrot,5);assert.equal(s.bag.carrot,6);reload(s);
+  const all=family();
+  for(const k of R.ids){
+    const a=R.animals[k];all.bag[a.food]=3*a.qty+1;assert.ok(F.reserve(all,a.food,1));
+    const before=clone(all);
+    assert.ok(!R.feed(all,k,4));assert.deepEqual(all,before);
+    assert.ok(R.feed(all,k,3));assert.equal(all.rare[k].food,3);
+    assert.equal(all.bag[a.food],1);assert.equal(all.kept[a.food],1);
+  }
+  reload(all);
+});
+
+test('六种产物按整批入账，和普通赶集共用五笔限额，次日才能续卖',()=>{
+  let s=family();s.bag.tomato=2;assert.ok(F.travel(s,'village',700,600));
+  const balance=s.coins,ordinary=H.sell(s,'tomato',1);assert.ok(ordinary);
+  let sum=ordinary;
+  const batches=[['rabbit','fluff',3,10],['puffin','seaGlass',3,13],['quail','speckle',7,14],
+    ['otter','seaPearl',7,22],['peacock','plume',1,28],['seal','iceBloom',1,36]];
+  for(const [k,key,n,price] of batches){
+    if(!H.left(s)){
+      const before=clone(s);assert.equal(R.sell(s,k),0);assert.deepEqual(s,before);
+      F.newDay(s);assert.equal(H.left(s),5);
+    }
+    const left=H.left(s),page=s.ledger.pages[0],sales=page.sales;
+    assert.equal(R.sell(s,k),n*price);sum+=n*price;assert.equal(R.sell(s,k),0);
+    assert.equal(page.sold[key],n);assert.equal(page.sales,sales+n*price);
+    assert.equal(H.left(s),left-1);assert.equal(s.rare[k].stock,0);
+    assert.equal(s.rare[k].days,n);assert.equal(s.sold,sum);assert.equal(s.coins,balance+sum);
+    s=reload(s);
+  }
+});
+
+test('非法投喂、未领养、余额不足和收入溢出均不扣钱、不吞库存、不用销售次数',()=>{
+  const s=make(),first=clone(s);
+  for(const k of [...R.ids,'constructor','unknown']){
+    assert.ok(!R.feed(s,k,1,true));assert.ok(!R.adopt(s,k));assert.equal(R.sell(s,k),0);
+  }
+  assert.deepEqual(s,first);F.tend(s,0);R.adopt(s,'rabbit');s.bag.carrot=22;
+  const before=clone(s);
+  for(const n of [0,-1,.2,8,'1',NaN,Infinity])for(const buy of [true,false])assert.ok(!R.feed(s,'rabbit',n,buy));
+  assert.ok(!R.feed(s,'rabbit',4,true));assert.deepEqual(s,before);
+  assert.ok(R.feed(s,'rabbit',7));assert.ok(!R.feed(s,'rabbit',1,true));F.newDay(s);
+  for(const key of ['coins','sold']){
+    const over=clone(s);over[key]=99999991;
+    const prior=clone(over);assert.equal(R.sell(over,'rabbit'),0);assert.deepEqual(over,prior);
+  }
+});
+
+test('名字去掉控制符、尖括号和首尾空白，截断后仍可读档',()=>{
+  for(const [input,want] of [[' <> ','雪球'],['  <小\n白>  ','小白'],['123456789 abc','123456789'],['一二三四五六七八九十叁','一二三四五六七八九十']]){
+    const s=readyFarm();assert.ok(R.adopt(s,'rabbit',input));
+    assert.equal(s.rare.rabbit.name,want);reload(s);
+  }
+});
+
+test('新档缺伙伴、食槽越界、喂养天数或产物不实、无效名字都不能读入',()=>{
+  const s=family();
+  for(const edit of [a=>delete a.rare,a=>delete a.rare.rabbit,a=>a.rare.seal.since=a.day+1,
+    a=>a.rare.rabbit.since=0,a=>a.rare.puffin.stock=4,a=>a.rare.seal.days=2,
+    a=>a.rare.seal.days=-1,a=>a.rare.seal.food=1.2,a=>a.rare.seal.food=8,
+    a=>a.rare.otter.name='',a=>a.rare.quail.name='<名字>',a=>a.rare.quail.name=22]){
+    const broken=clone(s);edit(broken);assert.throws(()=>F.validate(broken));
+  }
+  const blank=make();blank.rare.rabbit.food=1;assert.throws(()=>F.validate(blank));
+});
+
+test('不能导入绕过领养条件或把后续伙伴领养时间提前的记录',()=>{
+  for(const k of R.ids){
+    const a=make();a.rare[k].since=1;a.rare[k].name='雪球';assert.throws(()=>F.validate(a));
+  }
+  const s=family();
+  for(const [first,next] of [['rabbit','quail'],['quail','peacock'],['puffin','otter'],['otter','seal']]){
+    const broken=clone(s);broken.rare[next].since=broken.rare[first].since;
+    assert.throws(()=>F.validate(broken));
+  }
+});

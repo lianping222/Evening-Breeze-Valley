@@ -7,8 +7,8 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from serve import ROOT, FILES
 
-VERSION = "1.4.0"
-BUNDLE = ROOT / "交付" / f"晚风谷-风车与炉火-{VERSION}.zip"
+VERSION = "1.5.0"
+BUNDLE = ROOT / "交付" / f"晚风谷-去看海吧-{VERSION}.zip"
 FOLDER = "晚风谷/"
 CONTENTS = (*FILES, "serve.py", "reunion.py", "手机试玩.cmd", "试玩说明.txt")
 

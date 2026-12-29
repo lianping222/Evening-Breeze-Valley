@@ -17,7 +17,8 @@ ART = ("cover", "cover-phone", "liuyi", "actors-animals", "actors-people", "loca
        "keepsake-autumn", "keepsake-winter", "keepsake-spring", "coats-winter", "coats-rain",
        "coats-villagers", "coats-seated", "orchard", "garden-kit", "pasture", "visitors", "lake-kit",
        "barn", "castle", "timber", "valley-map", "storehouses", "caravan", "throne", "regalia", "cakes",
-       "worksites", "craftspeople", "kings-home", "new-tools", "duck-eggs",
+       "coast", "coast-winter", "balcony", "rare", "rare-animals",
+    "worksites", "craftspeople", "kings-home", "new-tools", "duck-eggs",
        "plants", "street", "products", "companions", "river", "harvest")
 FILES = (
     "index.html", "app.js", "farm.js", "scene.js", "nature.js", "produce.js", "actors.js", "air.js", "world.js",
@@ -27,6 +28,7 @@ FILES = (
     "stargaze.js", "postcard.js", "reunion.js", "countryside.js", "visiting.js", "rush.js", "rush.css",
     "charter.js", "warehouse.js", "warehouse-book.js", "warehouse.css", "haul.js", "haul.css", "hopes.js",
     "king-guide.js", "king-guide.css", "king-visit.js", "king-visit.css", "management.css", "outlook.js",
+    "rare.js", "rare.css", "coast.js", "coast.css", "tide.js", "tide.css", "sailing.js", "sailing.css", "hunting.js", "hunting.css",
     "works.js", "works.css", "ledger.js", "gear.js", "gear.css",
     "hopes.css", "tiers.js", "tiers-book.js", "tiers.css", "caravan.js", "caravan.css", "puzzle.js",
     "puzzle.css", "crown.js", "yearbook.js", "yearbook.css", "homecoming.js", "homecoming.css",

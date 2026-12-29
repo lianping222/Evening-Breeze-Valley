@@ -6,10 +6,10 @@ for(const k of ['farm','life','homestead','friends','pasture','garden','fishing'
   'wheat','workshop','works','gear','ledger','stargaze','haul','warehouse','tiers','crown','countryside','king-visit'])require('../'+k+'.js');
 const {KingVisit:K,Farm:F}=window;
 
-test('十四个地点和工坊街四季都能构造。样板不可导入，不能替自己的庄园解锁王城',()=>{
+test('十五个地点和工坊街四季都能构造。样板不可导入，不能替自己的庄园解锁王城',()=>{
   const s=F.create('boy','禾','阿九'),before=JSON.stringify(s);
   assert.deepEqual(K.places.filter(k=>k!=='street').sort(),F.places.slice().sort());
-  assert.equal(K.places.length,15);
+  assert.equal(K.places.length,16);
   for(const place of K.places)for(let i=0;i<4;i++){
     const a=K.sample(place,i,435);
     assert.equal(a.place,place==='street'?'ranch':place);assert.equal(a.minute,435);

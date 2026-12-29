@@ -29,9 +29,9 @@ def play(g,engine):
         after=g.state()
         for key in ('name','dog','role','place','x','y','coins','seeds','bag','kept','visited','yardPlots','cleared',
                     'hens','chicks','pig','garden','wheat','terrace','ranch','works','gear','piers','tiers','warehouse',
-                    'haul','workshop','stars','album','flags','diary','ledger'):
+                    'haul','workshop','stars','coast','rare','hunting','tide','sailing','album','flags','diary','ledger'):
             assert after[key]==before[key],key
-        assert after["v"]==5 and not after.get("demo")
+        assert after["v"]==6 and not after.get("demo")
         assert after["crown"]["royal"]==0 and after["crown"]["parts"]==[]
         assert after["crown"]["start"]==before["crown"]["start"]
 
@@ -80,12 +80,12 @@ def play(g,engine):
     tour("next");at('works');g.shot("tour-works")
     g.tap(1005,378);g.page("kingGuide");c("close");preserved()
     tour("sky");tour("season",3);at('works');tour("time",420);tour("sky")
-    for site in ('garden','wood','brook','lake','village','kingdom','throne','cottage','yard','meadow','wheat','terrace','ranch'):
+    for site in ('garden','wood','brook','lake','coast','village','kingdom','throne','cottage','yard','meadow','wheat','terrace','ranch'):
         tour("next");at(site)
         if site in ('garden','wheat'):g.shot("tour-"+site)
     tour("exit");p.wait_for_function('!KingVisit.active()')
     assert not p.locator('#kingTour').count();preserved()
-    print("全部 14 个地点、工坊街真实场景、春日和离开时保存边界通过",flush=True)
+    print("全部 15 个地点、工坊街真实场景、春日和离开时保存边界通过",flush=True)
 
     if p.locator('#modal').is_visible():c("close")
     visit("yard","map")

@@ -15,7 +15,7 @@ test('收到的 1.0 存档保留作物、金币、装饰和宠物，原对象不
     plots:[{id:'tomato',age:72,watered:false},{id:'strawberry',age:31,watered:true},null,null,null,null],
     eggs:9,hens:4,fed:true,pet:13,seen:1,harvests:102,sold:250,decor:3,x:744,y:620};
   const before=JSON.stringify(original),s=F.validate(original);
-  assert.equal(before,JSON.stringify(original));assert.equal(s.v,5);assert.equal(s.place,'yard');
+  assert.equal(before,JSON.stringify(original));assert.equal(s.v,6);assert.equal(s.place,'yard');
   for(const k of ['name','dog','coins','fed','eggs','pet','role','sold','day','minute','weather','decor','x','y'])assert.equal(s[k],original[k]);
   assert.deepEqual(s.plots.slice(0,6),original.plots.map(p=>p&&({...p,age:p.id==='tomato'?240:31/135*720})));assert.equal(s.plots.length,10);
   for(const k of Object.keys(original.bag))assert.equal(s.bag[k],original.bag[k]);
@@ -30,7 +30,7 @@ test('1.1 档迁入花园，旧日记、预留、食槽、朋友和四季画片�
   old.bag.carrot=9;old.kept.carrot=4;old.bonds.vera=8;old.shared.vera=2;
   old.granary.hen=['maize','grain'];F.note(old,'沿着林间小路，捡了一捧野菇。');
   const before=JSON.stringify(old),s=F.validate(old);
-  assert.equal(JSON.stringify(old),before);assert.equal(s.v,5);
+  assert.equal(JSON.stringify(old),before);assert.equal(s.v,6);
   assert.ok(s.garden&&s.pasture);
   for(const k of Object.keys(old))if(!['v','plots'].includes(k))assert.deepEqual(s[k],old[k],k);
   assert.deepEqual([s.plots[0].age,s.plots[2].age,s.plots[4].age],[240,60,90]);
@@ -174,7 +174,7 @@ test('1.3 牧场迁入第 5 版存档，旧鸡窝和猪窝合并但不占新领�
   old.sty=true;old.pig=3;old.chicks=[2];old.eggs=11;old.bag.egg=5;
   delete old.bag.duckEgg;delete old.kept.duckEgg;delete old.ranch.residentNames;
   const before=JSON.stringify(old),s=migrate(old);
-  assert.equal(JSON.stringify(old),before);assert.equal(s.v,5);
+  assert.equal(JSON.stringify(old),before);assert.equal(s.v,6);
   assert.equal(s.bag.egg,5);assert.equal(s.bag.duckEgg,0);assert.equal(s.kept.duckEgg,0);
   assert.equal(A.eggCount(s),11);assert.ok(A.hasPig(s));assert.equal(A.total(s),4);
   assert.equal(A.family(s,'hen').length,3);assert.equal(A.find(s,-3).remaining,2);

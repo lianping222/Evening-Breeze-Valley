@@ -14,7 +14,7 @@ def check(engine,w,h,localfile=False):
             c('journal');c('kingsHome');g.page('kingsHome')
             c('kingList');g.page('kingList')
         g.start();open_list()
-        assert p.locator('#panel .kg-card').count()==81
+        assert p.locator('#panel .kg-card').count()==86
         g.shot('king-list')
         script('filter','5');g.page('kingList')
         script('open','pier-pool');g.page('kingGuide');g.shot('king-pier')
@@ -42,7 +42,7 @@ def check(engine,w,h,localfile=False):
         u("s.hopes.later.some(q=>q.key==='pier-dock-4')")
         c("pier","dock");g.page("pier")
         assert g.state()["piers"]["dock"]==1 and g.state()["coins"]==20
-        print('PASS',engine,w,'81 项、钓位、参观工坊、蛋糕坊计划、取消、无扣费领料跳转',flush=True)
+        print('PASS',engine,w,'86 项、钓位、参观工坊、蛋糕坊计划、取消、无扣费领料跳转',flush=True)
 
 
 if __name__=="__main__":

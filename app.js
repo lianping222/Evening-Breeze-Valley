@@ -58,14 +58,14 @@ function soundIcon(){
 function load(){
   let old;
   try{
-    sound=(localStorage.getItem(F.key+'.audio')??localStorage.getItem(F.lakeKey+'.audio')??localStorage.getItem(F.gardenKey+'.audio')??localStorage.getItem(F.previousKey+'.audio')??localStorage.getItem(F.legacyKey+'.audio'))!=='0';
+    sound=(localStorage.getItem(F.key+'.audio')??localStorage.getItem(F.millKey+'.audio')??localStorage.getItem(F.lakeKey+'.audio')??localStorage.getItem(F.gardenKey+'.audio')??localStorage.getItem(F.previousKey+'.audio')??localStorage.getItem(F.legacyKey+'.audio'))!=='0';
     stored=localStorage.getItem(F.key);
     // 只在没有新档时读旧档。新档损坏应进入恢复页，不能用更早的小院覆盖。
-    if(stored===null)old=localStorage.getItem(F.lakeKey)??localStorage.getItem(F.gardenKey)??localStorage.getItem(F.previousKey)??localStorage.getItem(F.legacyKey);
+    if(stored===null)old=localStorage.getItem(F.millKey)??localStorage.getItem(F.lakeKey)??localStorage.getItem(F.gardenKey)??localStorage.getItem(F.previousKey)??localStorage.getItem(F.legacyKey);
   }catch(e){storageGood=false}
   Nature.set(sound);soundIcon();
   if(stored!=null||old!=null){
-    try{s=F.validate(JSON.parse(stored??old));legacy=!!old}
+    try{const raw=JSON.parse(stored??old);s=F.validate(raw);legacy=old?raw.v:0}
     catch(e){invalid=true}
   }
   titleText();
@@ -126,7 +126,7 @@ async function enter(imported=null){
   sleeping=true;
   const before=Homecoming.before(next);
   const {days}=F.away(next);
-  if(imported?fileLegacy:legacy){Works.start(next);if(window.Ledger)Ledger.start(next)}
+  if(imported?fileLegacy:legacy&&legacy<5){Works.start(next);if(window.Ledger)Ledger.start(next)}
   Homecoming.after(next,before);
   if(!await Air.prepare(next)){
     sleeping=false;
@@ -145,7 +145,7 @@ async function enter(imported=null){
   if(location.hash.startsWith('#rush=')){P.actions.rush();return}
   if(location.hash.startsWith('#trip=')){P.actions.guestCard();return}
   if(!storageGood)flash('这里无法自动存档，离开前请导出存档。',4500);
-  else if(migrated)flash('鸡和猪已搬进风车牧场，原来的存档还在。',3900);
+  else if(migrated)flash('原来的存档还在。打开地图，去白帆渡口看海吧。',3900);
   else if(Homecoming.headline(s))flash(Homecoming.headline(s)+'。点手记看收获清单。',4100);
   else if(days)flash('欢迎回来。山谷里已经过了 '+days+' 天，收成都在。',3300);
   else if(s.place==='cottage'&&F.dawn(s)){
@@ -194,7 +194,7 @@ function photo(){
 }
 const defaults={
   yard:['seedBag','种子'],cottage:['pan','做饭'],meadow:['axe','庄园'],brook:['rod','钓鱼'],wood:['rod','钓鱼'],village:['hamper','赶集'],
-  works:['sawmill','工场'],garden:['blossom','花园'],lake:['boat','船屋'],ranch:['cow','牧场'],terrace:['sunflower','梯田'],wheat:['wheat','麦田'],kingdom:['crown','王城'],throne:['feast','宴会']
+  coast:['boat','海边'],works:['sawmill','工场'],garden:['blossom','花园'],lake:['boat','船屋'],ranch:['cow','牧场'],terrace:['sunflower','梯田'],wheat:['wheat','麦田'],kingdom:['crown','王城'],throne:['feast','宴会']
 };
 function updateHUD(){
   if(mode!=='play')return;
@@ -253,6 +253,7 @@ async function travel(to,after,byFoot=false){
     S.trail(W.bridge.slice().reverse(),after);
   }else if(after)after();
   else if(found)flash('路边捡到一包'+Terrace.crops[found].name+'种子，收进梯田手册了。',3100);
+  else if(to==='coast')flash('到白帆渡口了。点「海边」看看今天想去哪儿。',2800);
   else if(to==='village'&&F.isFair(s))flash('今天赶集，农产和溪鲜每份多卖 2 枚金币。',2800);
   else if(to==='yard'&&Friends.visitor(s))flash(F.friend(s,Friends.visitor(s))+'在门口等你。');
   else if(to==='brook'&&Friends.together(s))flash('老乔给你留了一个钓位。');
@@ -310,6 +311,8 @@ async function beginFishing(id){
 function way(kind,arg){
   if(sleeping||!s)return;
   close();
+  if(kind==='rareCare'){P.actions.rareCare(arg);return}
+  if(kind==='chime'){Nature.play('bell');S.text(396,346,'叮铃','#fff9ce');return}
   if(kind==='plot'){bedAction(+arg);return}
   if(kind==='dog'){P.pet();return}
   if(kind==='photo'){photo();return}
@@ -554,6 +557,8 @@ function worldClock(){
     if(note)note.textContent=F.clock(s)+'　离午夜还有 '+F.realTime(1440-s.minute);
     if(days){
       // 过午夜旧货价和确认数量可能失效，回到场景后再选，保留输入中的信件和小游戏。
+      if(!modal.hidden&&screen==='rare')P.actions.rare();
+      if(!modal.hidden&&screen==='rareCare'&&!$('#rareName'))close();
       if(!modal.hidden&&/^(market-|daily|orderPreview|sellCheck|pastureMarket|quotes|terraceCrop|shopStore|wheatStore|weather|haul|bag|recipe|coop|warehouse)/.test(screen))close();
       S.stop();S.refresh();updateHUD();
       flash('山谷到了第 '+s.day+' 天，卖货次数和带鱼名额都恢复了。',3200);

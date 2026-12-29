@@ -39,7 +39,7 @@ def run(g):
     issues=[]
     for w,h in views:
         layout(w,h)
-        cover="assets/cover-phone.webp" if h>=w else "assets/cover.webp"
+        cover="assets/coast.webp"
         assert cover in p.locator(".cover").evaluate("q=>getComputedStyle(q).backgroundImage")
         assert p.evaluate("""async url=>{const i=new Image();i.src=url;await i.decode();return i.naturalWidth>=900}""",cover)
         errors=overlaps("#title button,.music,.edition,h1,.english,#motto")

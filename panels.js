@@ -30,7 +30,7 @@ function create(ui){
       const isHere=s.place===id;
       return '<div class="pin" style="left:'+x+'%;top:'+y+'%">'+btn('travel',(isHere?'<i></i>':'')+title(id),'map-label '+(isHere?'here':''),id)+'</div>';
     }).join('');
-    const line='<div class="map-foot">'+go('cottage',item('house')+' 回小屋')+btn('crown',item('crown')+' 王城')+btn('kingsHome','国王的家','soft home-map-link')+
+    const line='<div class="map-foot">'+go('coast',item('boat')+' 白帆渡口','primary coast-way')+go('cottage',item('house')+' 回小屋')+btn('crown',item('crown')+' 王城')+btn('kingsHome','国王的家','soft home-map-link')+
       '<span>现在在'+title(s.place)+'　·　'+F.clock(s)+'</span>'+btn('places',item('compass')+' 附近')+'</div>';
     const addresses=F.places.filter(k=>Crown.found(s)||!['kingdom','throne'].includes(k)).map(k=>tile('travel',k,W.places[k].icon,title(k),k===s.place?'你在这里':'')).join('');
     show('map','晚风谷','<div class="county">'+pins+'</div>'+line+'<div class="map-list">'+addresses+'</div>','atlas-page');
@@ -40,6 +40,7 @@ function create(ui){
     if(s.place==='village')body+=tile('puzzle','','well','旧镇修复师')+tile('caravan','','carriage','商队远行');
     if(s.place==='cottage')body+=tile('improve','cottage','house','修缮小屋')+tile('hopes','','journal','我的计划',html(Hopes.headline(s)));
     if(['meadow','yard','brook','wood'].includes(s.place))body+=tile('gear','','sickle','我的工具');
+    if(s.place==='ranch')body+=tile('rare','land','hare','陆地伙伴');
     if(s.place==='ranch')body+=tile('crown','','palace','国王城堡')+tile('caravan','','carriage','商队远行');
     if(s.place==='lake'&&s.lake.opened)body+=tile('improve','boathouse','boat','修缮船屋');
     if(s.place==='garden'&&s.garden.planted)body+=tile('improve','garden','blossom','修缮花园');
@@ -283,6 +284,7 @@ function create(ui){
         btn('friend','见一见','soft',id));
     }).join('');
     show('friends','伙伴和邻居',controls(btn('meet','和好友相聚','primary'),btn('guestCard','交换旅行卡'),btn('kingsHome','国王的家'))+
+      row(item('hare'),'稀有伙伴 · '+Rare.count(s)+' / 6','林地和海岸的伙伴，查看食槽和产物。',btn('rare','去照料','primary'))+
       row(item('cria'),'风车牧场 · '+Ranch.total(s)+' 只','六种幼崽，给它们盖一座小窝。',btn('ranch','去牧场'))+pets+'<h3>住在山谷的人</h3>'+people+controls(btn('mail','读信'),btn('story','一起点亮溪桥')),'wide-page');
   }
   function friend(id){
@@ -394,6 +396,7 @@ function create(ui){
     show('journal',s.name+'的山谷手记',
       '<div class="book-jumps">'+[['day','今天'],['play','挑战'],['home','经营'],['city','王城'],['story','回忆']].map(([k,t])=>btn('bookJump',t,'sub',k)).join('')+'</div>'+
       '<div id="book-day" class="book-mark"></div>'+
+      btn('coast',item('boat')+'<span><b>去看海吧</b>'+small('白帆渡口 · 潮池 '+Tide.count(s)+' / 12 · 航印 '+Sailing.count(s)+' / 3')+'</span>'+icon('arrow'),'garden-ribbon coast-link')+
       btn('hopes',item('journal')+'<span><b>我的计划</b>'+small(html(Hopes.headline(s)))+'</span>'+icon('arrow'),'garden-ribbon plan-link')+
       controls(btn('outlook','明日打算'),btn('ways','选一种过法','primary'),btn('guestCard','寄张旅行卡'))+
       btn('kingsHome',item('palace')+'<span><b>国王的家</b>'+small('逛逛满级庄园 · 和自己家比一比')+'</span>'+icon('arrow'),'garden-ribbon king-ribbon')+
@@ -403,7 +406,9 @@ function create(ui){
         tile('yearbook','','seal','四年节气手帐',Yearbook.count(s)+' / 16 枚纪念章'))+
       btn('yearDays','<b>今天去哪里</b><span>'+html(Yearbook.headline(s))+'</span>'+icon('arrow'),'book-advice',Yearbook.current(s))+
       heading('play','闲时来一局')+
-      page(tile('rush','','basket','赶集挑战',Rush.cleared(s)+' / 6 关 · '+Rush.stars(s)+' 颗星'),
+      page(tile('hunting','','compass','林间狩猎','追踪或拍照 · '+Hunting.count(s)+' / 12 张'),
+        tile('rare','','cria','稀有伙伴',Rare.headline(s)),
+        tile('rush','','basket','赶集挑战',Rush.cleared(s)+' / 6 关 · '+Rush.stars(s)+' 颗星'),
         tile('trail','','dog',html(s.dog)+'寻宝',Trail.headline(s)),
         tile('puzzle','','well','旧镇修复师',Puzzle.count(s)+' / '+Puzzle.total+' 关'),
         tile('caravan','','carriage','商队远行',Caravan.count(s)+' / 4 条路线'),
@@ -576,6 +581,7 @@ function create(ui){
   const reunion=Reunion.create(ui,()=>s);
   const actions={
     kingsHome,kingVisit,visitPicture:kingVisit,kingList:()=>KingGuide.list(guide(),'all'),
+    ...Coast.actions(ui,()=>s),...Rare.actions(ui,()=>s),
     ...LakeBook.create(ui,()=>s,()=>actions),...RanchBook.create(ui,()=>s,()=>actions),
     ...WheatBook.create(ui,()=>s,()=>actions),
     ...TerraceBook.create(ui,()=>s,()=>actions),...WorkshopBook.create(ui,()=>s,()=>actions),
@@ -602,7 +608,7 @@ function create(ui){
     sky(k){if(k!=='rain'&&k!=='sun')return;s.weather=k;if(k==='rain')for(const p of s.plots)if(p&&!F.ripe(p))p.watered=true;close();sync();flash(k==='rain'?'窗外飘起了'+F.skyName(s)+'。':'天放晴了。')},
     travel:id=>travel(id),sit:rest,
     context(){
-      ({yard:()=>seeds(),cottage:mealList,meadow:manor,village:()=>market(),wood:chooseSpot,brook:chooseSpot,garden:gardenBook.garden,lake:actions.lake,ranch:Countryside.street?actions.workshop:actions.ranch,terrace:actions.terrace,wheat:actions.wheat,kingdom:actions.crown,throne:actions.royalHall,works:actions.works})[s.place]();
+      ({coast:actions.coast,yard:()=>seeds(),cottage:mealList,meadow:manor,village:()=>market(),wood:chooseSpot,brook:chooseSpot,garden:gardenBook.garden,lake:actions.lake,ranch:Countryside.street?actions.workshop:actions.ranch,terrace:actions.terrace,wheat:actions.wheat,kingdom:actions.crown,throne:actions.royalHall,works:actions.works})[s.place]();
     },
     find:id=>way('find',id),approach:id=>way('talk',id),
     seeds:()=>seeds(),plant(id){

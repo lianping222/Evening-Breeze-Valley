@@ -22,7 +22,8 @@
     spicecake:{name:'南瓜香料蛋糕',sale:64},mousse:{name:'葡萄慕斯',sale:115},royalcake:{name:'双层花冠蛋糕',sale:310}
   };
   const products=Object.keys(goods);
-  const labels={...R.labels,grain:'混合饲料',wheat:'麦粒',
+  const labels={...R.labels,fluff:'雪绒毛',speckle:'鹌鹑蛋',plume:'孔雀翎',seaGlass:'海玻璃',seaPearl:'月光珠',iceBloom:'冰晶花',
+    grain:'混合饲料',wheat:'麦粒',
     ...Object.fromEntries(T.ids.map(k=>[k,T.crops[k].name])),...Object.fromEntries(products.map(k=>[k,goods[k].name]))};
   // 磨坊时间按风车计算。开工时用的手磨即使中途建好风车，原批次也保留原来的时刻。
   const recipes={

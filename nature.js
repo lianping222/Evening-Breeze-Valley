@@ -47,7 +47,7 @@
 
   function mix() {
     const t = ctx.currentTime;
-    const room=place==='cottage', water=place==='works'||place==='lake'||place==='water'||place==='brook'||place==='wood';
+    const room=place==='cottage', water=place==='coast'||place==='works'||place==='lake'||place==='water'||place==='brook'||place==='wood';
     grass.setTargetAtTime((room?.011:.044) * breeze * (1 - night * 0.48), t, 1.05);
     creek.setTargetAtTime((room?.003:water?.046:.019) * (1 - night * 0.25), t, 0.7);
     rain.setTargetAtTime(wet ? (room?.019:.045) * (0.8 + breeze * 0.2) : 0, t, 0.5);
@@ -125,6 +125,14 @@
     if (!wanted() || ctx.state !== 'running') return;
     breeze = random(0.55, 1.38);
     mix();
+    if (place === 'coast') {
+      // 沙滩上的浪分两层，先是低低的涌浪，泡沫稍后散开。
+      rustle(350, .52, 3.9, .14, 0, 1.45);
+      rustle(2400, .7, 2.9, .064, .85, .86);
+      if (wet) drops(5, .009, 1.6);
+      natureTimer = setTimeout(outdoors, random(3400, 4950));
+      return;
+    }
     if (wet) {
       drops(4, 0.009, 1.25);
       rustle(3800, 1.4, 0.62, 0.018, random(0, 0.7), 0.085);

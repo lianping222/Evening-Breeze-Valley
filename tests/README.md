@@ -55,6 +55,12 @@ python -B tests/gear.py webkit 390 844
 python -B tests/management.py edge 1366 768 file
 python -B tests/king-visit.py webkit 390 844
 python -B tests/king-guide.py edge 1366 768 file
+python -B tests/companions.py edge
+python -B tests/coast.py edge 1366 768 file
+python -B tests/coast.py webkit 390 844
+python -B tests/tide.py webkit 390 844
+python -B tests/hunting.py edge 1366 768 file
+python -B tests/offline.py edge --upgrade-only --interrupt --from-1.4
 python -B tests/offline.py webkit --upgrade-only --interrupt --from-1.3
 python -B tests/estate.py
 python -B tests/preview.py all --estate
@@ -80,6 +86,8 @@ python -B tests/preview.py all --estate
 | firstvisit.py | 第一次打开网页缺一张图，在手册重试，重新打开能找到已种的玉米，并离线读取四段动物音效 |
 | resilience.py | 资源缺失后重试、导入中断、两个窗口冲突、坏档和存储空间不足 |
 | offline.py | 逐个核对网页白名单、离线资源、缺图重试、带参数的分享链接和分段音效。加 `--upgrade` 从本机 v1.0.0 标签复现旧网页升级，连用 `--interrupt` 验证最后一批缺图时旧版仍可离线重开，随后恢复联网再升级 |
+| coast.py、rare.test.cjs | 新档出海、三段航程、冬景、两条稀有伙伴解锁路线、存粮、断粮、补喂、预留和销售限额 |
+| tide.py、hunting.py | 赶海与风铃、图鉴和翻牌、足迹和风向、相机、野炊、每日猎获上限 |
 | portable.py | 重新核对清单，解压到临时路径，断网游玩、种树、领猫、麦坡、船屋、订单、王城手记与仓库 |
 | living.test.cjs、requests.test.cjs | 由三畦到扩地、全谷 5 笔共享、留菜、跨年计时、蛋糕与鱼单 |
 | kingdom.test.cjs | 三种新档策略，检验王城的 30 日门槛、所有条件、重复交付与满级修缮 |
@@ -93,10 +101,12 @@ python -B tests/preview.py all --estate
 
 这些测试覆盖桌面浏览器和手机视口模拟。iPhone 实机仍需单独检查 Safari 地址栏和安全区、键盘、双指缩放、按住收线、锁屏回来后的声音、导出到「文件」和从「文件」读入。真实 Wi-Fi 和公开页面也需分别验收。
 
-当前版本见[《风车与炉火》本地试玩核对](1.4.0-本地试玩核对.md)。前一版见[《湖上有星光》本地试玩核对](1.3.0-本地试玩核对.md)。历史记录有[《等一树花开》本地试玩核对](1.2.0-本地试玩核对.md)。更早的记录见[《溪桥来信》本地试玩核对](1.1.0-本地试玩核对.md)。
+当前版本见[《去看海吧》本地试玩核对](1.5.0-本地试玩核对.md)。上版见[《风车与炉火》本地试玩核对](1.4.0-本地试玩核对.md)。前一版见[《湖上有星光》本地试玩核对](1.3.0-本地试玩核对.md)。历史记录有[《等一树花开》本地试玩核对](1.2.0-本地试玩核对.md)。更早的记录见[《溪桥来信》本地试玩核对](1.1.0-本地试玩核对.md)。
 
 ## 更新和交付
 
+- `coast.js` 连接渡口、海景旅店和观景。`tide.js`、`sailing.js` 和 `hunting.js` 处理三种活动。`rare.js` 只在跨日时消耗已放入的粮。1.4 原包在 `交付/回退`，旧键为 `.5`。
+- `python -B tests/seaside-preview.py all` 从隔离存档录制海边短片。
 - `works.js` 管建筑生产、雇佣与分段结算。`ledger.js` 和 `outlook.js` 管日账、建材补货与现货试算。`gear.js` 管三种工具，`fishing.js` 对钓位容量和带走数单独计数。
 - `king-visit.js` 生成无法作为玩家存档读取的参观数据。`king-guide.js` 处理对照与回家路线。`tests/estate.py` 从实际画布取 15 个景，输出 `tests/screens/国王的家.jpg`，游戏内使用转码后的 `assets/kings-home.webp`。
 - `python -B tests/preview.py all --estate` 用国王的家演示数据制作《风车与炉火》试玩短片。中间文件放在 `.qa/reel/estate`。

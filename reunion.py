@@ -6,7 +6,7 @@ import secrets
 import threading
 import time
 
-PLACES = ("cottage", "yard", "meadow", "brook", "wood", "village", "garden", "lake", "ranch", "terrace", "wheat", "kingdom", "throne", "works")
+PLACES = ("cottage", "yard", "meadow", "brook", "wood", "village", "garden", "lake", "ranch", "terrace", "wheat", "kingdom", "throne", "works", "coast")
 MOODS = ("", "hi", "heart", "star", "come", "cheer", "lamp")
 POSES = ("walk", "idle", "work", "sit")
 NETWORKS = tuple(IPv4Network(ip) for ip in ("127.0.0.1/32", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
