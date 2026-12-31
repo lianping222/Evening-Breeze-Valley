@@ -27,6 +27,13 @@
 .pointer-label canvas{width:clamp(24px,4vmin,35px);height:auto}
 #signs .pointer-label:before{content:"";position:absolute;inset:-6px}
 #mailCount:not(:empty){font-size:0;width:12px;min-width:12px;background:#bb5531;height:12px;right:13%;top:5%}
+#cropNote{position:absolute;z-index:1;left:0;top:0;pointer-events:none;padding:6px 13px;border:1px solid #fff0c8;color:#fffbe5;background:#244a38f5;line-height:1.4;text-align:center;border-radius:14px;box-shadow:0 3px 8px #32251d4d;white-space:nowrap}
+#cropNote b{font-size:15px}
+#cropNote small{display:block;color:#f7eaba;font-size:13px}
+#cropNote[data-kind="short"]{background:#77462bf5}
+#cropNote[data-kind="done"]{background:#fff6dff5;color:#385739;border-color:#dcb977}
+#cropNote[data-kind="done"] small{color:#665334}
+@media(max-height:430px){#cropNote{padding:4px 9px}#cropNote b{font-size:13px}#cropNote small{font-size:12px}}
 .dock{border-radius:30px;box-shadow:0 3px 0 #714425ab,0 6px 20px #2a140c54,inset 0 0 0 1.5px #d5b885}
 .dock b{font:inherit}#context{background:radial-gradient(ellipse,#ffdb7ba3,#f9eac100 76%)}
 #panel .close{z-index:2}

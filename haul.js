@@ -91,6 +91,45 @@
   const count=s=>sum(list(s));
   const baseValue=s=>price(s,list(s));
   const value=s=>proceeds(s,baseValue(s));
+  // 只对照赶集可装的品种。周转区是背篓数量的一部分，只有保管区的物品需要另加。
+  // 镇上默认看本趟余货，只有明确预览回家重装时才传入下一张货单。
+  function manifest(s,pack=list(s)){
+    const info={rows:[],take:0,stay:0,kept:0,spare:0,safe:0};
+    for(const id of F.ids){
+      const safe=s.warehouse?.stock?.[id]||0,kept=s.kept[id],take=pack[id]||0;
+      if(!s.bag[id]&&!safe)continue;
+      const spare=F.available(s,id)-take,stay=spare+kept+safe;
+      info.rows.push({id,take,stay,kept,spare,safe});
+      info.take+=take;info.stay+=stay;info.kept+=kept;info.spare+=spare;info.safe+=safe;
+    }
+    return info;
+  }
+  const reasons=q=>[q.kept&&'预留 '+q.kept,q.spare&&'未装 '+q.spare,q.safe&&'保管 '+q.safe].filter(Boolean).join(' · ');
+  function stays(info){
+    return '<div class="haul-counts"><strong>留下 '+info.stay+' 份</strong>'+
+      (info.stay?'<span>'+reasons(info)+'</span>':'')+'</div>';
+  }
+  function breakdown(info,item,caption){
+    if(!info.rows.length)return '';
+    const loaded=info.rows.filter(q=>q.take),other=info.rows.filter(q=>!q.take);
+    const line=q=>{
+      const cells='<span>'+item(q.id)+F.data[q.id].name+'</span><b>'+q.take+'</b><span>'+q.stay+'</span>';
+      return q.stay?'<details class="haul-split"><summary class="haul-cells">'+cells+'</summary>'+
+        '<small>'+reasons(q)+'</small></details>':'<div class="haul-cells">'+cells+'</div>';
+    };
+    const folded=other.length>3?'<details class="haul-more"><summary>另有 '+other.length+' 种没装</summary>'+
+      other.map(line).join('')+'</details>':other.map(line).join('');
+    return '<div class="haul-list"><div class="haul-cells haul-heading"><span>货物</span><b>'+caption+
+      '</b><span>留下</span></div>'+loaded.map(line).join('')+folded+'</div>';
+  }
+  function reserveNote(s,id,before){
+    const after=list(s),n=after[id],held=s.kept[id],delta=n-before[id];
+    const more=delta<0&&F.ids.find(k=>after[k]>before[k]);
+    const lead=F.data[id].name+(held?'已留 '+held+' 份':'已取消预留');
+    const change=delta?'这趟带 '+n+' 份':n?'这趟仍带 '+n+' 份':'这趟没带';
+    const end=more?'，补上了'+F.data[more].name:town(s)&&n<F.available(s,id)?'，回家可重装':'';
+    return lead+'，'+change+end+'。';
+  }
   function depart(s,from,to){
     if(!s.haul||from===to)return;
     s.haul.load=to==='village'?preview(s):{};
@@ -163,44 +202,42 @@
     const guide=s=>note('全谷每天前 '+limit+' 笔合计多得 10%，总加成向上取整。'+
       (left(s)?'今天还剩 '+left(s)+' 笔加成。':'今天的加成已用完。')+
       '整车一起卖只算一笔，之后按原价照常卖。');
-    const group=(pack,f)=>Object.entries(pack).filter(([,n])=>n>0).map(([k,n])=>f(k,n)).join('');
-    const chips=pack=>'<div class="haul-chips">'+group(pack,(k,n)=>'<span>'+item(k)+F.data[k].name+' × '+n+'</span>')+'</div>';
     function summary(s,pack,caption){
       const n=sum(pack),size=capacity(s),base=price(s,pack),extra=bonus(s,base);
-      return '<div class="haul-hero">'+item(icon(s))+'<div><b>'+title(s)+' · '+n+' / '+size+' 份</b>'+
+      return '<div class="haul-hero">'+item(icon(s))+'<div><b>'+title(s)+' · 带 '+n+' / '+size+' 份</b>'+
         '<small>'+caption+' · '+(base+extra)+' 金币'+(extra?'（含加成 '+extra+'）':'')+'</small><div class="haul-meter"><i style="width:'+100*n/size+'%"></i></div></div></div>';
     }
-    function totalLine(s){
-      const all=total(s),kept=held(s),fresh=F.ids.reduce((n,k)=>n+window.Warehouse.fresh(s,k),0);
-      return '<div class="haul-counts">普通货物共 '+all+' 份'+(fresh?'（含周转区 '+fresh+' 份）':'')+
-        ' · 已预留 '+kept+' 份 · 另有 '+(all-kept-count(s))+' 份未装</div>';
+    function shortfall(s,pack){
+      if(s.haul.mode!=='manual')return '';
+      const n=sum(s.haul.plan)-sum(pack);
+      return n>0?note('手写货单缺 '+n+' 份，空位不会自动补。'):'';
     }
     function haul(){
-      const s=state(),pack=list(s),n=count(s),plan=preview(s);
-      const line=town(s)?'进镇时已装好。编辑货单只影响下一趟。':'出发时按货单装货，超出的留在家里。';
-      const mode=s.haul.mode==='auto'?'按单价从高到低装':'按手写货单装';
-      page('haul','赶集的货单',summary(s,pack,town(s)?'本趟货值':'预计货值')+totalLine(s)+
-        (n?chips(pack):note('还没装上货。可用的东西不够，或这趟已经售完。'))+
-        controls(btn('haulEdit',town(s)?'安排下一趟':'自己挑货'),btn('haulGear','升级运具'))+
-        note(line+mode+'。'+(town(s)?'下一趟预计 '+sum(plan)+' 份。':''))+guide(s)+
-        controls(btn('bag','留菜','sub'),btn('warehouse','仓库','sub'),town(s)?againButton(s):'',market()));
+      const s=state(),pack=list(s),info=manifest(s,pack),inTown=town(s);
+      const mode=s.haul.mode==='auto'?'先装单价高的货':'按手写货单装';
+      const line=inTown?'本趟只卖车上余货。现在回家重装可带 '+sum(preview(s))+' 份，含未卖的货。':mode+'，预留和保管的物资不卖。';
+      page('haul','赶集的货单',summary(s,pack,inTown?'本趟实收':'预计实收')+stays(info)+
+        (inTown?'':shortfall(s,pack))+breakdown(info,item,inTown?'车上':'带走')+
+        (!info.take?note(inTown?'本趟车上没货了。':'这趟没装货。可去挑货，或从保管区取出一些。'):'')+
+        note(line)+controls(btn('haulEdit',inTown?'安排下一趟':'自己挑货'),btn('haulGear','升级运具'))+guide(s)+
+        '<div class="sticky-foot">'+controls(btn('bag','留菜','sub'),btn('warehouse','仓库','sub'),inTown?againButton(s):'',market())+'</div>');
     }
     function haulEdit(){
       const s=state(),a=s.haul,manualMode=a.mode==='manual',pack=preview(s);
       const planned=manualMode?sum(a.plan):sum(pack);
       const rows=F.ids.filter(k=>F.available(s,k)||a.plan[k]).map(k=>{
         const n=manualMode?a.plan[k]||0:pack[k]||0,available=F.available(s,k),free=capacity(s)-planned;
-        const status=n>available?' · 缺 '+(n-available)+' 份':'';
+        const status=n>available?' · 实装 '+available+'，缺 '+(n-available):'';
         const control=manualMode?'<div class="haul-step">'+
           btn('haulLess','−','soft',k,!n)+'<b>'+n+'</b>'+btn('haulMore','＋','soft',k,free<1||available<=n)+
           btn('haulMax',n>=available||!free&&n?'清零':'装满','soft',k,!free&&!n)+'</div>':
           '<b>装 '+n+' 份</b>';
         return '<div class="haul-line">'+item(k)+'<div><b>'+F.data[k].name+' · '+F.price(s,k)+' 金币</b><small>可用 '+available+' 份'+status+'</small></div>'+control+'</div>';
       }).join('');
-      page('haulEdit',town(s)?'下一趟怎么装':'挑选收成',summary(s,pack,'按今日行情')+
+      page('haulEdit',town(s)?'下一趟怎么装':'挑选收成',summary(s,pack,town(s)?'现在回家重装':'预计实收')+
         controls(btn('haulMode','按价值自动装',manualMode?'soft':'primary','auto'),
           btn('haulMode','手动挑',manualMode?'primary':'soft','manual'),btn('haulMode','清单重写','sub','clear'))+
-        note(manualMode?'货单已占 '+planned+' / '+capacity(s)+' 格。缺货的格子留空，下一趟还按这个数量装。':'先装单价高的。改成手动后，可以自己定数量。')+
+        note((town(s)?'不改本趟余货。':'')+(manualMode?'手写货单占 '+planned+' / '+capacity(s)+' 格，每趟按这张单装。':'先装单价高的。改成手动后，可以自己定数量。'))+shortfall(s,pack)+
         (rows||note('去田里收点菜，也可以从保管区取些货。'))+
         '<div class="sticky-foot">'+controls(back(),btn('warehouse','仓库','sub'),town(s)?againButton(s):market())+'</div>');
     }
@@ -247,8 +284,9 @@
     function haulReturn(){
       const s=state();if(!canReturn(s))return;
       const pack=preview(s);
-      page('haulReturn','回小院装下一趟？',summary(s,pack,'按今天估价')+chips(pack)+
-        note('没卖完的货一起带回小院。整理好货单，再从家里出发。往返不占成交次数。')+
+      const info=manifest(s,pack);
+      page('haulReturn','回小院装下一趟？',summary(s,pack,'现在回家重装')+stays(info)+shortfall(s,pack)+
+        breakdown(info,item,'重装后')+note('带上没卖完的货一起回家。往返不消耗加成。')+
         controls(back(),btn('haulEdit','改货单','sub'),btn('haulAgain','回到小院','primary')));
     }
     function haulAgain(){
@@ -260,5 +298,6 @@
       haulGear,haulUpgrade,haulReturn,haulAgain};
   }
   window.Haul={tiers,limit,create,validate,level,capacity,title,icon,trips,left,canSell,sold,total,held,
-    list,count,baseValue,value,bonus,proceeds,preview,depart,morning,reconcile,auto,manual,set,canReturn,sell,next,basket,canUpgrade,upgrade,book};
+    list,count,baseValue,value,bonus,proceeds,manifest,reasons,stays,breakdown,reserveNote,
+    preview,depart,morning,reconcile,auto,manual,set,canReturn,sell,next,basket,canUpgrade,upgrade,book};
 })();

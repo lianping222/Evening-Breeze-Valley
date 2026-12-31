@@ -8,6 +8,7 @@ import subprocess
 import tarfile
 from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
+from time import monotonic
 
 from browser import ROOT, Game, serve
 from offline import browser, game_server, wait_cache
@@ -18,6 +19,7 @@ BASES={
     "1.5.0":("e8c80222287fbaba0fe8551c3921237b1d0af059","1.5","150b"),
     "1.5.1":("72d5d7f54f5a9cc0f75d209b444a89d18e15c459","1.5.1","151c"),
     "1.6.0":("cb51a686e01da309467fbf61f7df6b15451d4cf4","1.6.0","160a"),
+    "1.6.0-160b":("6a432759a35a46fbca9217bdd49b4710eb728b8f","1.6.0","160b"),
 }
 OLD="evening-breeze.valley.save.6"
 SAVE="evening-breeze.valley.save.7"
@@ -27,7 +29,7 @@ MISSING="assets/garden-spring.webp"
 
 def published(commit):
     # 只读已发布的本地 Git 对象，不切分支、不访问网络，也不把旧版解压到工程。
-    raw=subprocess.check_output(["git","archive","--format=tar",commit],cwd=ROOT)
+    raw=subprocess.check_output(["git","-c","core.autocrlf=false","archive","--format=tar",commit],cwd=ROOT)
     with tarfile.open(fileobj=BytesIO(raw)) as files:
         return {f.name:files.extractfile(f).read() for f in files if f.isfile()}
 
@@ -204,15 +206,15 @@ def run(engine,source="1.5.0",drop=False,immediate=False):
     if drop and source=="1.5.0":
         source="1.5.1"
     commit,edition,cache=BASES[source]
-    shared=source=="1.6.0"
+    shared=edition=="1.6.0"
     check=check_16 if shared else check_state
     target=package_game.VERSION
     prefix="/s/demo/" if drop else "/Evening-Breeze-Valley/"
     if drop:
         cache+="-drop"
         folder=package_game.DROP.parent
-        name="晚风谷-花生壳Drop-"+source+".zip"
-        prior=folder/"回退"/name
+        name="晚风谷-花生壳Drop-"+edition+".zip" if shared else "晚风谷-花生壳Drop-"+source+".zip"
+        prior=folder/name if source=="1.6.0-160b" else folder/"回退"/name
         with ZipFile(prior if prior.exists() else folder/name) as z:
             old={k:z.read(k) for k in z.namelist()}
         package_game.verify(package_game.DROP,package_game.drop_files())
@@ -257,6 +259,15 @@ def run(engine,source="1.5.0",drop=False,immediate=False):
         g=Game(ctx,url,engine,844,True)
         p=g.p
         wait_cache(p)
+        if source=="1.6.0-160b":
+            # 首装先接管入口，画面全部到齐再模拟下一次升级。
+            end=monotonic()+65
+            while p.evaluate("""async()=>{
+                const keys=await caches.keys();
+                return keys.length===1?(await (await caches.open(keys[0])).keys()).length:0;
+            }""")!=len(old)-int(".nojekyll" in old):
+                assert monotonic()<end,"首装素材未到齐"
+                p.wait_for_timeout(200)
         assert p.locator(".edition").inner_text().endswith(edition)
         assert p.evaluate("Farm.key")==(SAVE if shared else OLD)
         original=cached(p,old)
@@ -355,6 +366,8 @@ if __name__=="__main__":
                         help="从已缓存 play.html 的 1.5.1 升级，默认从 1.5.0 升级")
     versions.add_argument("--from-1.6.0",dest="source",action="store_const",const="1.6.0",
                           help="从 1.6.0 升级，验证共用 .7 存档。可与 --drop 同用")
+    versions.add_argument("--from-160b",dest="source",action="store_const",const="1.6.0-160b",
+                          help="从已发布的 1.6.0 缓存修复版升级，验证共用 .7 存档")
     parser.add_argument("--drop",action="store_true",help="仅在回环地址用本机两份花生壳 ZIP 测试升级")
     parser.add_argument("--immediate",action="store_true",help="激活后直接断网重开，再核对完整缓存")
     args=parser.parse_args()

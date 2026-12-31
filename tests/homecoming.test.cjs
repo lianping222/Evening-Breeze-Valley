@@ -9,6 +9,17 @@ const make=()=>({...F.create('girl','花枝','六一'),stamp:1500000000000});
 const visit=(s,k)=>F.travel(s,k,689,665);
 const record=(list,key)=>list.find(v=>v.key===key);
 const keys=rows=>rows.map(v=>v.key);
+test('回来只给一句问候，短暂切后台不会把未看的收获清单清掉',()=>{
+  const s=make();s.plots[2].age=119;
+  returnAfter(s,120000);
+  const before=JSON.stringify(s),rows=H.recent(s);
+  assert.match(H.greeting(s),/胡萝卜熟了/);
+  assert.doesNotMatch(H.greeting(s),/件新鲜事|手记|清单|任务/);
+  assert.equal(JSON.stringify(s),before);
+  H.after(s,null);assert.equal(H.recent(s),rows);assert.ok(H.headline(s));
+  s.weather='rain';assert.match(H.greeting(s),/屋檐/);
+  s.place='coast';assert.match(H.greeting(s),/六一/);
+});
 function returnAfter(s,elapsed){
   const now=s.stamp+elapsed;
   const image=JSON.stringify(s),snap=H.before(s,now);

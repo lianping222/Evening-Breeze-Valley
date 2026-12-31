@@ -13,7 +13,8 @@ function current(s){
   }
   for(const [i,p] of s.plots.entries())if(F.ripe(p)){
     const place=i<6?'小院':'屋后草甸',n=i<6?i+1:i-5;
-    add('plot-'+i,1,p.id,F.data[p.id].name+'熟了','畦',place+'第 '+n+' 畦，点一下收菜。','homePlot',i);
+    const q=F.harvestPlan(s,i);
+    add('plot-'+i,1,p.id,F.data[p.id].name+'熟了','畦',place+'第 '+n+' 畦，先收这畦有 '+q.n+' 份。'+(q.short?'仓库还差 '+q.short+' 格。':''),'homePlot',i);
   }
   add('eggs',s.eggs,'egg','牧场鸡舍的蛋','枚','鸡窝里还暖着。','seeCoop');
   if(s.pig){
@@ -95,8 +96,8 @@ function before(s,now=Date.now()){
     amounts:new Map(current(s).map(a=>[a.key,a.n]))};
 }
 function after(s,snapshot){
-  visits.delete(s);
   if(!snapshot||snapshot.owner!==s||s.stamp-snapshot.stamp<minimum)return [];
+  visits.delete(s);
   const changes=[];
   if(s.hens>snapshot.hens)changes.push({key:'chicks',n:s.hens-snapshot.hens,icon:'hen',title:'小鸡长大了',
     unit:'只',detail:'现在和母鸡一起在院子里觅食。',action:'seeCoop',arg:'',benefit:true});
@@ -114,6 +115,19 @@ function after(s,snapshot){
   return changes;
 }
 const recent=s=>visits.get(s)?.changes||[];
+// 提醒只来自实际天气、地点和刚发生的变化。收获详情仍放在手记里。
+function greeting(s){
+  const rows=recent(s);
+  const plant=rows.find(r=>r.key.startsWith('plot-'));
+  const hello='欢迎回来，'+s.name+'。';
+  if(s.place==='coast')return s.dog+'陪你回到了海边。';
+  if(s.place==='garden'&&rows.some(r=>r.key==='bloom'))return hello+'山坡上的花开了。';
+  if(F.snow(s))return hello+(s.place==='cottage'?'窗外正飘着雪。':'谷里下雪了。');
+  if(s.weather==='rain')return hello+(s.place==='cottage'?'听，雨落在屋檐上了。':'这场雨把菜地浇透了。');
+  if(plant&&['yard','meadow','cottage'].includes(s.place))return hello+plant.title+'。';
+  if(s.place==='lake'&&F.night(s)>.5)return hello+'湖面有星光。';
+  return hello+s.dog+'也在这儿。';
+}
 function headline(s){
   const capture=visits.get(s);
   if(!capture||capture.seen||!capture.changes.some(r=>r.benefit))return '';
@@ -146,5 +160,5 @@ function book(ui,state){
   }
   return {homecoming,homePlot};
 }
-window.Homecoming={before,after,clear,current,recent,headline,book};
+window.Homecoming={before,after,clear,current,recent,headline,greeting,book};
 })();

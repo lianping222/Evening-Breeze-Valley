@@ -60,6 +60,11 @@ python -B tests/slowlink.py webkit
 python -B tests/update151.py edge
 python -B tests/comfort.py edge 320 568
 python -B tests/comfort.py webkit 390 844
+python -B tests/returning.py webkit 390 844
+python -B tests/workers.py edge
+python -B tests/workers.py webkit
+python -B tests/resume.py webkit
+python -B tests/update151.py edge --from-1.6.0
 python -B tests/stockroom.py webkit 390 844
 python -B tests/routes.py edge 1024 768
 python -B tests/seanet.py webkit 844 390
@@ -67,6 +72,9 @@ python -B tests/skyline.py webkit 1024 768
 python -B tests/update151.py webkit --from-1.5.1
 python -B package_game.py --drop
 python -B tests/update151.py webkit --drop
+python -B tests/update151.py webkit --drop --from-1.6.0
+python -B tests/update151.py webkit --drop --from-160b
+python -B tests/update151.py edge --from-160b
 python -B tests/companions.py edge
 python -B tests/coast.py edge 1366 768 file
 python -B tests/coast.py webkit 390 844
@@ -106,6 +114,8 @@ python -B tests/preview.py all --estate
 | stockroom.py、store-production.test.cjs | 自动入库、整畦保护、批次和仓位、保管、取出、赶集和做饭 |
 | fleet.test.cjs、seanet.py | 升级船和网、三站收网、满仓回船、离线重开、跨日重撒、入账与出售 |
 | routes.py、skyline.py | 按用途选地点、回上一站、王城各工序及湖畔远景 |
+| returning.py、workers.py | 按下看仓位、滑走取消、回来问候和清单，四工场与五个工坊工位的动作、停复工和减少动态 |
+| resume.py | 站点首装时断网再损坏一份已存素材，从山谷手册重试后逐个检查内容和存档 |
 | kingdom.test.cjs | 三种新档策略，检验王城的 30 日门槛、所有条件、重复交付与满级修缮 |
 | royalty.py | 从前一项专注路线的最后一毫秒取档，通过标准输出传给浏览器，实测开城、进大厅、换色、宴会及重新打开 |
 | plan.py、tiers.py、warehouse.py、haul.py | 计划合并、材料总缺口、五级仓库、装车、销售加成及升级 |
@@ -117,12 +127,13 @@ python -B tests/preview.py all --estate
 
 这些测试覆盖桌面浏览器和手机视口模拟。iPhone 实机仍需单独检查 Safari 地址栏和安全区、键盘、双指缩放、按住收线、锁屏回来后的声音、导出到「文件」和从「文件」读入。真实 Wi-Fi 和公开页面也需分别验收。
 
-当前版见[1.6.0 本地试玩核对](1.6.0-本地试玩核对.md)。上版见[1.5.2 日常操作核对](1.5.2-日常操作核对.md)和[1.5.1 首屏优化](1.5.1-首屏优化.md)。1.5.0 见[《去看海吧》本地试玩核对](1.5.0-本地试玩核对.md)。此前记录见[《风车与炉火》](1.4.0-本地试玩核对.md)、[《湖上有星光》](1.3.0-本地试玩核对.md)、[《等一树花开》](1.2.0-本地试玩核对.md)和[《溪桥来信》](1.1.0-本地试玩核对.md)。
+本版见[1.6.1 工坊与日常核对](1.6.1-工坊与日常核对.md)。此前记录见[1.6.0 本地试玩核对](1.6.0-本地试玩核对.md)、[1.5.2 日常操作核对](1.5.2-日常操作核对.md)、[1.5.1 首屏优化](1.5.1-首屏优化.md)、[《去看海吧》](1.5.0-本地试玩核对.md)、[《风车与炉火》](1.4.0-本地试玩核对.md)、[《湖上有星光》](1.3.0-本地试玩核对.md)、[《等一树花开》](1.2.0-本地试玩核对.md)和[《溪桥来信》](1.1.0-本地试玩核对.md)。
 
 ## 更新和交付
 
 - 调整开局原图后用 `tests/first-view.ps1 -Encoder <ffmpeg.exe 路径>` 重新制作 `first-view.js`。核对开局清晰度、图集坐标和脚本体积。只更新其他玩法不必重新生成。
-- `tests/startup.py` 对照 faebde1 的独立文件，`tests/slowlink.py` 测网站构建。用 `tests/update151.py` 从 e8c8022 或 72d5d7f 测同源升级。加 `--drop` 时，从「交付」或「交付/回退」读取 1.5.1 国内站 ZIP，与新包在本机子路径上模拟切换，不上传。测试只使用临时存档。
+- `tests/startup.py` 对照 faebde1 的独立文件，`tests/slowlink.py` 测网站构建。用 `tests/update151.py` 从 e8c8022、72d5d7f 或 cb51a68 测同源升级。加 `--drop` 时，从「交付」或「交付/回退」读取对应版本国内站 ZIP，与新包在本机子路径上模拟切换，不上传。测试只使用临时存档。
+- `python -B tests/workday.py` 在回环地址给演示档配好生产材料，用游戏画布录制工人、黄昏和雨天。需要 imageio-ffmpeg。加 `--stills` 只在 .qa 存取景图。
 - `coast.js` 连接渡口、海景旅店和观景。`tide.js`、`sailing.js` 和 `hunting.js` 处理三种活动。`rare.js` 只在跨日时消耗已放入的粮。1.4 原包在 `交付/回退`，旧键为 `.5`。
 - `python -B tests/seaside-preview.py all` 从隔离存档录制海边短片。
 - `works.js` 管建筑生产、雇佣与分段结算。`ledger.js` 和 `outlook.js` 管日账、建材补货与现货试算。`gear.js` 管三种工具，`fishing.js` 对钓位容量和带走数单独计数。

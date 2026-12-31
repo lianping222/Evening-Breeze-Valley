@@ -238,3 +238,63 @@ test('在集市卖五笔后还能按原价卖羊毛和伙伴产物，不占次�
   assert.equal(s.sold,s.ledger.pages[0].sales);
   F.advance(s,1440);assert.equal(H.left(s),5);reload(s);
 });
+
+test('赶集明细区分预留、未装和保管，周转区不重复算，种子、成品、麦粒不混入',()=>{
+  const s=make();s.bag.tomato=17;s.bag.carrot=2;s.bag.egg=2;
+  Box.received(s,{tomato:9});Box.move(s,'tomato','in',3);Box.move(s,'egg','in',2);
+  F.reserve(s,'tomato',2);s.workshop.stock.bun=5;Box.move(s,'bun','in',4);
+  s.wheat.grain=4;s.wheat.brought=4;Box.move(s,'wheat','in',1);
+  const before=clone(s),info=H.manifest(s);
+  assert.equal(info.take,12);assert.equal(info.stay,9);
+  assert.deepEqual([info.kept,info.spare,info.safe],[2,2,5]);
+  assert.deepEqual(info.rows.map(q=>q.id),['tomato','carrot','egg']);
+  assert.deepEqual(info.rows[0],{id:'tomato',take:12,stay:5,kept:2,spare:0,safe:3});
+  assert.equal(H.reasons(info),'预留 2 · 未装 2 · 保管 5');
+  assert.match(H.stays(info),/留下 9 份/);
+  assert.ok(H.breakdown(info,()=>'', '带走').includes('鸡蛋'));
+  for(const row of info.rows){
+    assert.equal(row.take+row.stay,s.bag[row.id]+s.warehouse.stock[row.id]);
+    assert.equal(row.stay,row.kept+row.spare+row.safe);
+  }
+  assert.deepEqual(s,before);
+});
+
+test('留菜反馈按实际装载变化，区分家里自动补位、余货优先预留和镇上不补车',()=>{
+  const s=make();s.bag.tomato=13;s.bag.carrot=6;
+  function keep(n){
+    const before=H.list(s);assert.ok(F.reserve(s,'tomato',n));
+    return H.reserveNote(s,'tomato',before);
+  }
+  assert.match(keep(1),/仍带 12 份/);
+  assert.match(keep(2),/这趟带 11 份，补上了胡萝卜/);
+  visit(s);assert.equal(H.count(s),12);
+  assert.match(keep(3),/这趟带 10 份/);
+  assert.match(keep(0),/已取消预留，.*仍带 10 份，回家可重装/);
+  assert.equal(H.count(s),11);
+  assert.equal(H.manifest(s).take,11);assert.equal(H.manifest(s,H.preview(s)).take,12);
+  assert.equal(H.sell(s,'tomato',2),11);
+  const before=clone(s),info=H.manifest(s);
+  assert.equal(info.take,9);assert.equal(info.stay,8);
+  assert.equal(info.rows[0].take,8);assert.equal(info.rows[0].spare,3);
+  assert.deepEqual(s,before);
+});
+
+test('手写缺货显示实装量，已售、预留或留在保管区的货不会列为本次出售',()=>{
+  const s=make();s.bag.tomato=12;s.bag.egg=5;
+  H.manual(s,true);H.set(s,'tomato',12);F.reserve(s,'tomato',4);
+  const pages={},ui={btn:()=>'',item:()=>'',controls:()=>'',show:(key,title,body)=>{pages[key]=body}};
+  const book=H.book(ui,()=>s);
+  const before=clone(s);
+  book.haul();book.haulEdit();
+  assert.match(pages.haul,/带 8 \/ 12 份/);assert.match(pages.haul,/手写货单缺 4 份/);
+  assert.match(pages.haulEdit,/实装 8，缺 4/);assert.deepEqual(s,before);
+  visit(s);H.auto(s);book.haul();
+  assert.match(pages.haul,/现在回家重装可带 12 份/);
+  assert.equal(H.count(s),8);assert.equal(H.sell(s),44);
+  F.reserve(s,'tomato',0);assert.equal(Box.move(s,'tomato','in',4),4);
+  const info=H.manifest(s);assert.equal(info.take,0);assert.equal(info.safe,4);
+  assert.equal(info.spare,5);assert.equal(info.kept,0);
+  book.haulReturn();assert.match(pages.haulReturn,/带 5 \/ 12 份/);
+  F.reserve(s,'egg',5);assert.equal(H.manifest(s,H.preview(s)).take,0);
+  assert.equal(H.manifest(s).stay,9);reload(s);
+});

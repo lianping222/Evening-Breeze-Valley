@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from serve import ROOT, FILES
 
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 BUNDLE = ROOT / "交付" / f"晚风谷-去看海吧-{VERSION}.zip"
 DROP = ROOT / "交付" / f"晚风谷-花生壳Drop-{VERSION}.zip"
 FOLDER = "晚风谷/"
@@ -37,6 +37,14 @@ def runtime_files():
     return result
 
 
+def web_script(data):
+    """发布副本跳过整行注释和缩进。含模板字符串、续行或块注释的模块整体保留。"""
+    if b"`" in data or b"/*" in data or re.search(rb"\\\r?\n", data):
+        return data
+    # 保留原换行，避免把两个独立语句拼成一条。
+    return re.sub(rb"(?m)^[ \t]*(?://[^\r\n]*)?", b"", data)
+
+
 def site_files(drop=False):
     """公开站只用入口和一份脚本即可开局。源码和 ZIP 仍可用原来的分文件方式运行。"""
     raw = {name[len(FOLDER):]: data for name, data in runtime_files().items() if name[len(FOLDER):] in FILES}
@@ -48,7 +56,7 @@ def site_files(drop=False):
     css = "\n".join(raw[k].decode() for k in styles)
     if "</style" in css.lower():
         raise ValueError("样式包含提前结束标记")
-    program = b"\n;\n".join(raw[k] for k in scripts[1:])
+    program = b"\n;\n".join(web_script(raw[k]) for k in scripts[1:])
     name = "valley-" + hashlib.sha256(program).hexdigest()[:12] + ".js"
     # 首屏预览放进 HTML，无需等待图集下载。脚本先排队，手机浏览器可同时接收两份文件。
     first, last = index.index('<link rel="stylesheet"'), index.index("</head>")

@@ -48,6 +48,7 @@
   const rand=()=>((seed=seed*16807%2147483647)/2147483647);
   const dots=n=>Array.from({length:n},()=>[rand(),rand(),rand(),rand()]);
   const stars=dots(93), rain=dots(390), ripple=dots(45), motes=dots(56), waves=dots(215),leaves=dots(37);
+  const still=window.matchMedia?.('(prefers-reduced-motion: reduce)');
   function oval(g,x,y,rx,ry,color,angle=0){
     g.fillStyle=color;g.beginPath();g.ellipse(x,y,rx,ry,angle,0,Math.PI*2);g.fill();
   }
@@ -64,7 +65,7 @@
   const gold=s=>clamp(1-Math.abs(s.minute-1095)/115);
   const warm=s=>Math.max(gold(s),.295*clamp(1-Math.abs(s.minute-395)/86));
   function water(g,s,t,x,y,w,h,amount=95){
-    const sunset=gold(s),d=F.night(s);
+    const sunset=s.weather==='sun'?gold(s):0,d=F.night(s);
     const tint=sunset>.42?'255,212,120':d>.52?'184,234,249':'255,254,224';
     g.save();g.lineCap='round';
     for(let i=0;i<amount;i++){
@@ -77,12 +78,13 @@
       g.lineWidth=.8+clamp(h/225,.5,1.25)*b*2.3;
       g.beginPath();g.moveTo(u-len*q,v);g.quadraticCurveTo(u,v-1.25*q,u+len*q,v+.25);g.stroke();
     }
-    if(sunset>.03||d>.48&&s.weather==='sun'){
-      const x0=x+w*(.56-.08*sunset);
-      for(const [a,b,c,f] of stars){
-        const v=y+b*h,r=4+c*32;
+    if(s.weather==='sun'&&(sunset>.03||d>.48)){
+      // 远处的溪面只有十几像素高，高光也要收小、留出间隙。
+      const x0=x+w*(.56-.08*sunset),scale=clamp(h/84,.16,1),thin=Math.sqrt(scale);
+      for(let i=0;i<stars.length;i+=h<48?3:1){
+        const [a,b,c,f]=stars[i],v=y+b*h,r=(4+c*32)*scale;
         const u=x0+(a-.5)*w*(.07+.23*b)+6*Math.sin(t+b*62);
-        oval(g,u,v,r,1.5+c*1.3,'rgba('+tint+','+(.48+.42*Math.sin(2*t+f*17))*Math.max(sunset,d*.6)+')');
+        oval(g,u,v,r,(1.5+c*1.3)*thin,'rgba('+tint+','+(.48+.42*Math.sin(2*t+f*17))*Math.max(sunset,d*.6)*thin+')');
       }
     }
     g.restore();
@@ -126,6 +128,48 @@
     }
     g.restore();
   }
+  // 三季小院共用的斜檐。各自从瓦缝攒成一滴，落在花丛、石阶和檐下的浅水里。
+  // 每行依次是檐口横坐标、落点高度、滴水间隔、起始相位和水洼半径。
+  const eaves=[
+    [117,434,1.67,.83,0],[145,462,1.12,.14,0],[167,412,1.43,.63,0],
+    [256,445,1.27,.35,12],[272,456,2.05,.82,0],[349,443,1.83,.51,10],
+    [364,458,1.39,.03,0],[430,431,1.21,.42,0]
+  ];
+  function groundRain(g,s,t,view){
+    if(s.weather!=='rain'||F.snow(s)||s.place==='cottage'||s.place==='throne')return;
+    const [l,u,w,h]=view,quiet=still?.matches;
+    g.save();g.lineCap='round';
+    if(s.place==='yard'&&l<450&&u<480){
+      for(const [x,end,period,offset,r] of eaves){
+        if(x<l-20||x>l+w+20)continue;
+        const y=225+.069*x,age=quiet?0:(t+period*offset)%period;
+        const fall=Math.sqrt((end-y)/980),wait=period-fall-.33;
+        if(age<wait){
+          const swell=quiet?.67:age/wait;
+          oval(g,x,y+1+2*swell,1.1+swell,1.3+2.1*swell,'#e5f5ffbe');
+        }else if(age<wait+fall){
+          const f=(age-wait)/fall,px=x-f*5,py=y+3+(end-y-3)*f*f;
+          g.strokeStyle='#edfaffce';g.lineWidth=2.1;
+          g.beginPath();g.moveTo(px+.3,py-3-7*f);g.lineTo(px,py);g.stroke();
+          oval(g,px,py,1.5,2,'#eafcffb6');
+        }else{
+          const f=(age-wait-fall)/.33;
+          if(r)ring(g,x-5,end,r*f,.66*(1-f),.22);
+          if(f<.6)for(const d of [-1,1]){
+            oval(g,x-5+d*f*13,end-4*Math.sin(f*5),1.35,1,'#f2fbffb5');
+          }
+        }
+      }
+    }
+    // 地面涟漪在人物和菜畦之前绘制。雨丝仍在前景，缩放时两层都固定在世界坐标上。
+    if(!quiet)for(const [a,b,c,d] of ripple){
+      const x=50+a*1500,y=527+b*307;
+      if(x<l-17||x>l+w+17||y<u-6||y>u+h+6)continue;
+      const f=(c+t*(.63+d*.38))%1;
+      if(f<.68)ring(g,x,y,(7+b*9)*f/.68,.5*(1-f/.68),.24);
+    }
+    g.restore();
+  }
   function weather(g,s,t,fishing=false){
     const dark=F.night(s),wet=s.weather==='rain',indoor=!fishing&&s.place==='cottage',season=F.season(s.day);
     if(!fishing&&s.place==='throne')return;
@@ -135,22 +179,16 @@
     }
     if(wet&&season!==2){
       g.lineWidth=1.42;g.strokeStyle='#edf7ff79';g.beginPath();
-      for(const [a,b,c,d] of rain){
-        const y=(t*(485+c*336)+b*990)%990-45,x=a*1760-y*.15;
+      const quiet=still?.matches;
+      for(let i=0;i<rain.length;i+=quiet?4:1){
+        const [a,b,c,d]=rain[i];
+        const y=((quiet?0:t)*(485+c*336)+b*990)%990-45,x=a*1760-y*.15;
         g.moveTo(x,y);g.lineTo(x-2-d,y+9+11*c);
       }
       g.stroke();
-      if(!fishing&&s.place==='yard'){
-        g.strokeStyle='#e3f6ffb0';g.lineWidth=2.3;g.beginPath();
-        for(let i=0;i<10;i++){
-          let y=((t*1.6+i*.43)%1)**2*234+250;
-          g.moveTo(24+i*39,y);g.lineTo(24+i*39,y+8);
-        }
-        g.stroke();
-      }
-      if(!indoor)for(const [a,b,c] of ripple){
+      if(fishing&&!quiet)for(const [a,b,c] of ripple){
         const f=(c+t)%1;
-        ring(g,50+a*1500,(fishing?320:527)+b*(fishing?528:307),f*(fishing?32:16),.72-f*.72);
+        ring(g,50+a*1500,320+b*528,f*32,.72-f*.72);
       }
     }else if(wet){
       for(const [a,b,c,d] of rain){
@@ -173,5 +211,5 @@
     }
     g.restore();
   }
-  window.Air={prepare,imageFor,clamp,oval,glow,ring,water,light,weather,rand,dots};
+  window.Air={prepare,imageFor,clamp,oval,glow,ring,water,light,groundRain,weather,rand,dots};
 })();

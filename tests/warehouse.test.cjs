@@ -42,6 +42,31 @@ test('周转标记不能当成另一份库存，也不能挤占种子袋和保�
   }
 });
 
+test('收前能看见整畦产量和所差的空位，连点会考虑增产、饱腹和排队顺序',()=>{
+  for(const harvested of [0,3,7,11,12]){
+    for(const space of [1,3,5,10,17,24,60]){
+      const s=make();
+      s.harvests=harvested;s.full=1;
+      s.plots[1]={...s.plots[0]};s.plots[2]={...s.plots[0]};
+      s.bag.wood=60-space;W.move(s,'wood','in',s.bag.wood);
+      const before=clone(s);
+      const estimates=[F.harvestPlan(s,0),F.harvestPlan(s,1,[0]),F.harvestPlan(s,2,[0,0,1])];
+      assert.deepEqual(s,before);
+      for(const [i,q] of estimates.entries()){
+        assert.equal(q.free,W.free(s));
+        const n=s.bag.tomato,full=s.full;
+        const result=F.tend(s,i);
+        if(q.fits){
+          assert.equal(result,'harvest');assert.equal(s.bag.tomato-n,q.n);assert.equal(full-s.full,q.bonus);
+        }else{
+          assert.equal(result,'full');assert.equal(q.short,q.n-q.free);assert.equal(s.full,full);assert.ok(F.ripe(s.plots[i]));
+        }
+      }
+      load(s);
+    }
+  }
+});
+
 test('免费木箱起步，按份数、整类、整仓存取。晚饭、食槽、整篓卖出都不能扣仓库',()=>{
   let s=make();
   assert.equal(W.level(s),1);assert.equal(W.free(s),60);assert.equal(W.used(s),0);

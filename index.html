@@ -194,7 +194,7 @@ window.assetURL=path=>path;
 <body>
 <main id="game">
 <section id="title" aria-label="晚风谷">
- <span class="edition">去看海吧　·　1.6.0</span><div class="cover"></div><div class="flecks"></div>
+ <span class="edition">去看海吧　·　1.6.1</span><div class="cover"></div><div class="flecks"></div>
  <div class="intro">
   <svg class="crest" viewBox="0 0 250 58" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
   <path d="M4 42Q44 49 84 40Q117 29 149 44Q187 57 245 39M114 50Q153 26 197 39M54 45L73 38Q94 28 114 34"/>
@@ -214,6 +214,7 @@ window.assetURL=path=>path;
 <section id="world" aria-label="晚风谷" hidden>
  <canvas id="yard" width="1600" height="900" aria-label="点地面散步。拖动看四周，双指缩放。电脑可用方向键移动。"></canvas>
  <div id="signs"></div>
+ <div id="cropNote" role="status" aria-live="polite" hidden><b></b><small></small></div>
  <div id="hud">
   <div class="topLeft"><button data-act="weather" class="calendar plaque" aria-label="时间、天气和心情"><i id="sun"></i><span><b id="today"></b><small id="clock"></small></span></button></div>
   <button id="where" data-act="places" aria-label="想去哪儿？查看当前位置、附近去处和上一站"></button>

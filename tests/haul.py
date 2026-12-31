@@ -3,6 +3,42 @@ import sys
 from browser import session
 
 
+def compare(g):
+    """核对手机小屏上的本趟货物、预留反馈、重装预览和确认页。"""
+    p,c,u=g.p,g.click,g.until
+    g.fixture("""Farm.travel(s,'yard',503,612);
+      s.bag.tomato=16;s.bag.carrot=4;s.bag.egg=2;
+      Warehouse.received(s,{tomato:10});
+      Warehouse.move(s,'tomato','in',3);Warehouse.move(s,'egg','in',2);""")
+    c("bag");g.page("bag")
+    assert '留下 10 份' in p.locator(".haul-counts").inner_text()
+    assert '带 12 · 留 4' in p.locator('[data-cargo="tomato"]').inner_text()
+    c("keep","tomato");u("s.kept.tomato===1")
+    assert "仍带 12 份" in p.locator("#notice").inner_text()
+    c("keep","tomato");u("s.kept.tomato===2")
+    assert "补上了胡萝卜" in p.locator("#notice").inner_text()
+    g.fit();g.shot("haul-bag")
+    c("haul");g.page("haul")
+    g.raw('.haul-split summary:has-text("番茄")')
+    assert '预留 2 · 保管 3' in p.locator('.haul-split[open]').inner_text()
+    g.fit();g.shot("haul-breakdown")
+    c("toMarket","sell");g.page("market-sell")
+    assert g.state()["haul"]["load"]==dict(tomato=11,carrot=1)
+    c("sellCheck");g.page("sellCheck")
+    assert '这次卖' in p.locator(".haul-heading").inner_text()
+    assert '留下 10 份' in p.locator(".haul-counts").inner_text()
+    g.shot("haul-confirm")
+    c("bag");g.page("bag");c("unkeep","tomato");u("s.kept.tomato===1")
+    assert '回家可重装' in p.locator('#notice').inner_text()
+    c("haul");g.page("haul")
+    assert g.state()["haul"]["load"]==dict(tomato=11,carrot=1)
+    c("haulReturn");g.page("haulReturn")
+    assert '重装后' in p.locator(".haul-heading").inner_text()
+    assert g.state()["haul"]["load"]==dict(tomato=11,carrot=1)
+    c("close")
+    print("装车、预留、自动补位、保管区、整车确认、镇上减留不补车和回家重装预览通过",flush=True)
+
+
 def play(g):
     p,c,u=g.p,g.click,g.until
 
@@ -19,6 +55,7 @@ def play(g):
         return p.locator('#panel button[data-act="'+act+'"]').first.is_disabled()
 
     g.start()
+    compare(g)
     g.fixture("""Farm.travel(s,'yard',503,612);
       s.bag.tomato=54;s.bag.carrot=30;s.bag.strawberry=10;s.bag.egg=4;
       Farm.reserve(s,'strawberry',2);""")

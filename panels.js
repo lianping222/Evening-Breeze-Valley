@@ -163,19 +163,28 @@ function create(ui){
       }).join('')+'</div><div class="sticky-foot">'+btn('toMarket',s.place==='village'?'去摊位':'去镇上逛逛','primary','sell')+'</div>','wide-page');
   }
   function bag(){
-    const ids=F.ids.filter(k=>s.bag[k]>0),cargo=Haul.list(s),tool=Haul.title(s);
-    let body=strip(Haul.icon(s),tool+' · '+Haul.count(s)+' / '+Haul.capacity(s)+' 份 · 整车卖得 '+Haul.value(s)+' 金币',
-      '仓库 '+Warehouse.used(s)+' / '+Warehouse.capacity(s)+' 份。周转货能直接装车，保管区和留菜不卖。'+(s.place==='village'?'显示本趟余货。':'可在赶集货单里挑货。'))+
-      controls(btn('warehouse','仓库'),btn('haul','赶集货单'),btn('haulGear','升级运具'),btn('outlook','明日打算'));
-    body+=ids.map(k=>{
-      const held=s.kept[k];
-      return row(item(k),name(k)+' × '+s.bag[k],'基础卖价 '+quote(k)+small('其中周转 '+Warehouse.fresh(s,k)+' · 装载 '+cargo[k]+' · 留菜 '+held),
-        '<div class="counts">'+btn('unkeep','−','qty',k,!held)+btn('keep','留一份','hold',k,!F.available(s,k))+'</div>');
-    }).join('')||text('篮子还是空的。去院子摘菜，或沿着小溪走走。');
+    const info=Haul.manifest(s),tool=Haul.title(s),inTown=s.place==='village';
+    const mode=inTown?'镇上只减货，回家再补装。':s.haul.mode==='auto'?'按单价自动补位。':'按手写货单装，缺货就留空。';
+    let body=strip(Haul.icon(s),(inTown?'本趟还剩 ':'这趟带 ')+info.take+' / '+Haul.capacity(s)+' 份',
+      '一起卖得 '+Haul.value(s)+' 金币。'+mode)+Haul.stays(info)+
+      controls(btn('haul','赶集货单'),btn('warehouse','仓库 '+Warehouse.used(s)+'/'+Warehouse.capacity(s)),btn('haulGear','升级运具'),btn('outlook','明日打算'));
+    body+=info.rows.map(q=>{
+      const k=q.id,fresh=Warehouse.fresh(s,k);
+      const quantity='<b>'+name(k)+'</b><span>带 '+q.take+' · 留 '+q.stay+'</span>';
+      const detail=Haul.reasons(q),price='单价 '+quote(k)+(fresh?' · 周转区 '+fresh+' 份':'');
+      const buttons=s.bag[k]?'<div class="counts">'+btn('unkeep','−','qty',k,!q.kept)+btn('keep','留一份','hold',k,!F.available(s,k))+'</div>':'';
+      return '<div class="row haul-bag-row" data-cargo="'+k+'">'+item(k)+
+        '<div class="desc">'+quantity+'</div>'+buttons+'<small>'+(detail?detail+'　':'')+price+'</small></div>';
+    }).join('')||text('没有能赶集的货。去院子摘菜，或沿着小溪走走。');
     body+='<div class="sticky-foot">'+controls(btn('carry',s.carry?'放下'+tool:'带上'+tool),btn('toMarket',s.place==='village'?'卖收成':'去赶集','primary','sell'))+'</div>'+
       text('种子袋　'+F.crops.map(k=>name(k)+' '+s.seeds[k]).join('　'))+
       strip('grain','家里的混合饲料 × '+s.granary.stock,'食槽里还备了 '+s.granary.hen.length+' 天鸡粮'+(Ranch.hasPig(s)?'、'+s.granary.pig.length+' 天猪粮':'')+'。整篓卖出也会留下口粮。');
-    show('bag','我的'+tool,body,'wide-page');
+    show('bag','我的'+tool,body,'wide-page haul-bag');
+  }
+  function reserveItem(k,delta){
+    const before=Haul.list(s);
+    if(!F.reserve(s,k,s.kept[k]+delta))return;
+    sync();bag();flash(Haul.reserveNote(s,k,before),1900);
   }
   function sellRows(){
     const pack=Haul.list(s),ok=Haul.canSell(s);
@@ -248,11 +257,12 @@ function create(ui){
   }
   function sellCheck(){
     if(s.place!=='village'||!Haul.canSell(s)||!Haul.value(s))return;
-    const base=Haul.baseValue(s),extra=Haul.bonus(s,base);
-    show('sellCheck','卖掉这趟带来的货？',strip(Haul.icon(s),Haul.count(s)+' 份 · 共 '+Haul.value(s)+' 金币',
+    const info=Haul.manifest(s),base=Haul.baseValue(s),extra=Haul.bonus(s,base);
+    show('sellCheck','卖掉这趟带来的货？',strip(Haul.icon(s),info.take+' 份 · 共 '+Haul.value(s)+' 金币',
       '货值 '+base+' 金币。'+(Haul.left(s)?'这笔加成 '+extra+' 金币，卖后还剩 '+(Haul.left(s)-1)+' 笔加成。':'加成已用完，按原价成交。')+
-      '装车的周转货一起卖，留菜、种子和保管区都不动。')+
-      controls(btn('bag','再留几份'),btn('sell','确认卖出','primary','all')));
+      '留菜、种子和保管区都不动。')+
+      Haul.stays(info)+Haul.breakdown(info,item,'这次卖')+
+      '<div class="sticky-foot">'+controls(btn('bag','再留几份'),btn('sell','确认卖出','primary','all'))+'</div>');
   }
 
   function manor(){
@@ -695,8 +705,7 @@ function create(ui){
     },
     ...Haul.book(ui,()=>s,()=>actions),
     carry(){s.carry=!s.carry;close();sync();flash(s.carry?'带上'+Haul.title(s)+'，出发。':'把'+Haul.title(s)+'放下，货单还在。')},
-    keep(k){if(F.reserve(s,k,s.kept[k]+1)){bag();sync()}},
-    unkeep(k){if(F.reserve(s,k,s.kept[k]-1)){bag();sync()}},
+    keep:k=>reserveItem(k,1),unkeep:k=>reserveItem(k,-1),
     tab:market,toMarket:k=>market(k||'sell'),qty(n){marketQty=+n;market(stockTab)},
     sell:k=>sell(k),sellOne:k=>sell(k,1),sellCheck,
     buy(k){

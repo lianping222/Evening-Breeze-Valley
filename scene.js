@@ -9,6 +9,8 @@ let zen=false,focus=null,lastPortrait=false,s,t=0,zoom=1,camX=800,camY=450,view=
   lock=0,walking=false,dir=1,target=null,dog,fx=[],ball=null,people=[],gatherables=[],key='',bench=false,tableGuest='',sweep=false;
 let prints=[],foot=[null,null];
 const plotJobs=[];
+const cropNote=document.getElementById('cropNote');
+let labelAt=null;
 let goods=[], bagKey='',unread=false,signs=[],labels=[],post=document.getElementById('signs'),lastBounds='';
 let seed=17;
 const rand=()=>((seed=seed*16807%2147483647)/2147483647);
@@ -48,6 +50,28 @@ function prepareBed(){
   }
 }
 prepareBed();
+// 湿土只画一次，和干燥菜畦使用同一张底图。沿泥面内边界裁切，不把木边一起染黑。
+let wetBed;
+function dampSoil(){
+  if(wetBed)return wetBed;
+  wetBed=document.createElement('canvas');wetBed.width=bed.width;wetBed.height=bed.height;
+  const c=wetBed.getContext('2d');c.scale(2,2);
+  shape(c,[[38,19],[184,19],[198,86],[25,86]]);c.clip();
+  const stain=c.createLinearGradient(0,19,0,86);
+  stain.addColorStop(0,'#211919a6');stain.addColorStop(.6,'#30231f94');stain.addColorStop(1,'#40261685');
+  c.fillStyle=stain;c.fillRect(24,18,176,70);c.lineCap='round';
+  for(let j=0;j<4;j++){
+    const y=30+j*16;
+    c.strokeStyle='#29171847';c.lineWidth=5;c.beginPath();
+    c.moveTo(20,y);c.quadraticCurveTo(110,y+Math.sin(j*2)*3,205,y);c.stroke();
+    for(let i=0;i<17;i++){
+      const [u,v,r,a]=grass[17*j+i],x=30+u*164,h=y+v*6-2;
+      oval(c,x,h,r*6+1,1.2+a,'#3e322d61',.09-v*.15);
+      line(c,x-1,h,x+r*6,h-.34,a>.76?'#d9e4dd88':'#b7c7c54c',.5+a);
+    }
+  }
+  return wetBed;
+}
 function resize(){
   if(!s)return;
   let w=canvas.clientWidth,h=canvas.clientHeight;if(w===0||h===0)return;
@@ -87,6 +111,7 @@ function move(a,x,y,speed,dt){
 }
 
 function setState(state,from=''){
+  hideCrop();
   plotJobs.length=0;
   Countryside.reset();s=state;zen=false;t=0;lock=0;walking=false;target=null;dir=s.x>1000?-1:1;fx=[];ball=null;
   bench=false;tableGuest='';sweep=false;lanternAt=-50;bloomAt=-60;prints=[];foot=[null,null];key='';people=[];bagKey='';focus=null;
@@ -163,6 +188,7 @@ function positionLabels(){
   }
 }
 function stop(){
+  hideCrop();
   if(target?.pathOnly)[s.x,s.y]=W.ground(s,s.x,s.y);
   if(plotJobs.length){plotJobs.length=0;focus=null}
   target=null;walking=false;lock=0;bench=false;tableGuest='';sweep=false;
@@ -183,9 +209,59 @@ function queuePlot(i,action){
   if(!ripe&&p.watered)return false;
   if(!plotJobs.length)stop();
   plotJobs.push({i,p,ripe,action,day:s.day,place:s.place});
+  if(ripe)previewCrop(i);
   return true;
 }
-function cancelPlots(){if(plotJobs.length)stop()}
+function cancelPlots(){hideCrop();if(plotJobs.length)stop()}
+function hideCrop(){
+  if(!labelAt)return;
+  labelAt=null;cropNote.hidden=true;
+}
+function cropLabel(i,kind,caption,sub,seconds){
+  if(zen||!cropNote||!canvas.clientWidth)return;
+  cropNote.dataset.kind=kind;
+  cropNote.querySelector('b').textContent=caption;
+  cropNote.querySelector('small').textContent=sub;
+  cropNote.hidden=false;
+  labelAt={i,until:t+seconds,width:cropNote.offsetWidth,height:cropNote.offsetHeight};
+  placeLabel();
+}
+function previewCrop(i){
+  const prior=[];
+  for(const job of plotJobs){
+    if(job.i===i)break;
+    if(job.ripe&&s.plots[job.i]===job.p&&job.day===s.day&&job.place===s.place)prior.push(job.i);
+  }
+  const q=F.harvestPlan(s,i,prior);
+  if(!q)return;
+  const name=F.data[s.plots[i].id].name;
+  cropLabel(i,q.fits?'ready':'short',name+' · '+q.n+' 份',
+    q.short?'仓库还差 '+q.short+' 格':!q.fits?'暂时收不下':'收后空 '+(q.free-q.n)+' 格',8);
+}
+function placeLabel(){
+  if(!labelAt)return;
+  if(zen||t>labelAt.until){hideCrop();return}
+  const [l,u,vw,vh]=view,[x,y]=plots[labelAt.i],sw=canvas.clientWidth,sh=canvas.clientHeight;
+  const rx=sw/vw,ry=sh/vh,X=(x-l)*rx,Y=(y-u)*ry,{width:w,height:h}=labelAt;
+  if(X<-90*rx||X>sw+90*rx||Y<0||Y>sh+80*ry){cropNote.hidden=true;return}
+  cropNote.hidden=false;
+  // 标签贴着地边，优先避开两张脸。只在有提示时计算，不随游戏画面缩小字号。
+  const bodies=[s,dog].map((a,j)=>{
+    const h=personHeight(a.y)*(j?.5:1)*ry;
+    return [(a.x-l)*rx,(a.y-u)*ry,h,h*(j?.76:.32)];
+  });
+  const minY=sw<=sh?111:55,maxY=sh-h-(sh<500?65:85);
+  let best=Infinity,bx=0,by=0;
+  for(const [a,b] of [[0,-117],[104,-63],[-104,-63],[0,64],[0,-193],[151,-109],[-151,-109]]){
+    const left=clamp(X+a*rx-w/2,7,sw-w-7),top=clamp(Y+b*ry-(b<0?h:0),minY,maxY);
+    let score=Math.abs(left+w/2-X)+Math.abs(top+h/2-Y);
+    for(const [cx,foot,tall,wide] of bodies){
+      if(left<cx+wide&&left+w>cx-wide&&top<foot&&top+h>foot-tall)score+=700;
+    }
+    if(score<best){best=score;bx=left;by=top}
+  }
+  cropNote.style.transform='translate('+Math.round(bx)+'px,'+Math.round(by)+'px)';
+}
 function followPlots(){
   const {i,p,ripe,action,day,place}=plotJobs[0];
   if(s.place!==place||s.day!==day){stop();return}
@@ -264,6 +340,15 @@ function call(){
   ball=null;
   const side=s.x>780?-1:1;
   runDog(s.x+side*106,s.y+18,358,'work',5);
+}
+function welcome(){
+  if(bench||zen||ball||target||walking||dog.path?.length)return;
+  // 休息后回到原来的地点，狗狗走近坐下。不会替玩家触发摸头、捡东西或奖励。
+  const side=s.x>1230?-1:s.x<365?1:dog.x>=s.x?1:-1;
+  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
+    dogMode('work',5);dog.dir=-side;return;
+  }
+  runDog(s.x+side*96,s.y+14,202,'work',6);
 }
 function fetchBall(){
   const x=s.x<680?Math.min(1383,s.x+view[2]*.45):Math.max(210,s.x-view[2]*.45),y=693;
@@ -400,7 +485,12 @@ function drawPlot(i){
   const p=s.plots[i],[x,y]=plots[i],k=y<600?.91:1.05;
   g.save();g.translate(x,y);g.scale(k,k);
   g.drawImage(bed,-96,-47,192,104);
-  if(F.season(s.day)===2){
+  const winter=F.season(s.day)===2;
+  if(!winter&&(s.weather==='rain'||p?.watered&&!F.ripe(p))){
+    g.save();g.globalAlpha=s.weather==='rain'?1:.66;
+    g.drawImage(dampSoil(),-96,-47,192,104);g.restore();
+  }
+  if(winter){
     g.save();g.lineCap='round';g.lineJoin='round';
     g.beginPath();g.moveTo(-81,30);g.lineTo(-67,-35);g.lineTo(65,-35);g.lineTo(80,30);
     g.lineWidth=5;g.strokeStyle='#eff5fff2';g.stroke();
@@ -417,7 +507,7 @@ function drawPlot(i){
     oval(g,0,-1,15,15,'#fff5c655');line(g,0,-9,0,7,'#ffefc5da',3.6);line(g,-8,-1,8,-1,'#ffefc5da',3.6);
   }else{
     const a=Farm.stage(p);
-    if(p.watered&&a<2)oval(g,1,1,70,24,'#3b282445');
+    if(winter&&p.watered&&a<2)oval(g,1,1,70,24,'#3b282445');
     if(!zen&&plotJobs.length){
       const job=plotJobs.find(q=>q.i===i);
       if(job){
@@ -450,6 +540,51 @@ function renderActor(kind,a,mode,h,tm,carry=null){
   const w=kind==='dog'?h*.65:kind==='pig'?h*.62:['hen','chick'].includes(kind)?h*.45:h*.21;
   shade(a.x,a.y-2,w,w*.22);
   Actors.draw(g,kind,a.x,a.y,h,mode,a.dir,tm,carry,Actors.outfit(s));
+}
+// 只按姿势更新小幅剪影，脚底锚点与人物原画共用。镜像仅改变轮廓，影子的方向始终跟着光。
+const shadows=new WeakMap();
+function project(a,kind,mode,tm,h,facing,carry,reach){
+  const {x,y}=a;
+  if(x+80<view[0]||x-h*1.35>view[0]+view[2]||y+90<view[1]||y-15>view[1]+view[3])return;
+  if(s.place==='brook'&&y<564)return;
+  const animal=kind==='dog',unit=animal?59:100,suit=Actors.outfit(s);
+  let mask=shadows.get(a);
+  if(!mask){
+    const sheet=document.createElement('canvas');sheet.width=128;sheet.height=116;
+    const c=sheet.getContext('2d'),ink=c.createLinearGradient(0,108-unit,0,108);
+    ink.addColorStop(0,'#37273f73');ink.addColorStop(.55,'#342638b0');ink.addColorStop(1,'#302536ef');
+    mask={sheet,c,ink};shadows.set(a,mask);
+  }
+  const tick=Math.floor(tm*(mode==='walk'?(animal?9:6.5):mode==='rest'?8:2));
+  if(mask.mode!==mode||mask.tick!==tick||mask.kind!==kind||mask.suit!==suit||mask.carry!==carry){
+    const c=mask.c;
+    c.clearRect(0,0,128,116);
+    Actors.draw(c,kind,64,108,unit,mode,1,tm,carry,suit);
+    c.save();c.globalCompositeOperation='source-in';c.fillStyle=mask.ink;c.fillRect(0,0,128,116);c.restore();
+    Object.assign(mask,{mode,tick,kind,suit,carry});
+  }
+  const k=h/unit;
+  g.save();g.translate(x,y-1);
+  g.transform(facing<0?-.8:.8,0,.13+.74*reach,-.12-.17*reach,0,0);
+  g.drawImage(mask.sheet,-64*k,-108*k,128*k,116*k);
+  g.restore();
+}
+function sundown(mode,carry){
+  if(s.weather!=='sun'||s.place==='cottage'||s.place==='throne'||s.minute<=795||s.minute>=1231)return;
+  const a=clamp((s.minute-795)/325),reach=a*a*(3-2*a);
+  const strength=reach*(1-F.night(s))*(s.place==='wood'?.21:.38);
+  if(strength<.01)return;
+  g.save();g.globalAlpha=strength;
+  if(s.place==='yard'){
+    // 门廊与石阶已经画在背景里，不能让草地上的影子爬到门窗上。
+    shape(g,[[0,513],[350,489],[410,427],[1600,420],[1600,900],[0,900]]);g.clip();
+  }
+  if(!bench&&!target?.pathOnly)project(s,s.role,mode,t,personHeight(s.y),dir,carry,reach);
+  if(bench!=='boat'&&bench!=='porch')project(dog,'dog',dog.mode,t-dog.since,personHeight(dog.y)*.475,dog.dir,null,reach);
+  for(const p of people)if(!p.sit&&!p.fishing){
+    project(p,p.kind,p.walk?'walk':'idle',t*.67+p.index,personHeight(p.y)*(p.party?.92:.98),p.dir,null,reach);
+  }
+  g.restore();
 }
 function distant(){
   const season=F.season(s.day),station=s.place;
@@ -909,11 +1044,12 @@ function gardenMoment(what){
 }
 function draw(){
   if(!s)return;
-  resize();refresh();positionLabels();
+  resize();refresh();positionLabels();placeLabel();
   const bg=Air.imageFor(s);
   if(bg.naturalWidth)g.drawImage(bg,0,0,1600,900);
   else{g.fillStyle='#839775';g.fillRect(0,0,1600,900)}
   distant();window.Skyline?.view(g,s,t);hearth();lightOnWater();snowTracks();
+  Air.groundRain(g,s,t,view);
   const list=[],[first,end]=W.plotRange(s);
   for(let i=first;i<end;i++)list.push([plots[i][1],()=>drawPlot(i)]);
   if(target?.points.length&&!target.pathOnly&&!zen)oval(g,...target.points.at(-1),15,6,'#fff5ce9a');
@@ -922,6 +1058,9 @@ function draw(){
   Reunion.pose({dir,pose:bench?'sit':walking?'walk':lock>t?'work':'idle'});
   Reunion.paint(s,list,g,t,zen);Visiting.paint(s,list,g,t,zen);
   Countryside.paint(s,list,g,t,zen,shade,bed);
+  const mode=walking?'walk':lock>t?'work':'idle';
+  const carry=s.carry&&Haul.level(s)<=2&&s.place!=='cottage'&&!(zen&&(Friends.festival(s)||['lake','ranch','garden'].includes(s.place)))?goods:null;
+  sundown(mode,carry);
   if(bench!=='boat')list.push([dog.y,()=>{
     const h=personHeight(dog.y)*.475;
     renderActor('dog',dog,dog.mode,h,t-dog.since);
@@ -938,8 +1077,7 @@ function draw(){
     const pos=bench==='beach'?[1154,604,151,-1]:bench==='lake'?[1345,553,168,-1]:seat?[seat[0]-23,seat[1]-50,159,1]:bench==='table'?[649,466,217,1]:bench==='forest'?[1174,348,129,-1]:bench==='porch'?[308,387,158,1]:[366,664,159,1];
     list.push([pos[1]+76,()=>Actors.sit(g,s.role,...pos,Actors.outfit(s))]);
   }else{
-    list.push([s.y,()=>renderActor(s.role,{x:s.x,y:s.y,dir},walking?'walk':lock>t?'work':'idle',personHeight(s.y),t,
-      s.carry&&Haul.level(s)<=2&&s.place!=='cottage'&&!(zen&&(Friends.festival(s)||['lake','ranch','garden'].includes(s.place)))?goods:null)]);
+    list.push([s.y,()=>renderActor(s.role,{x:s.x,y:s.y,dir},mode,personHeight(s.y),t,carry)]);
   }
   list.sort((a,b)=>a[0]-b[0]).forEach(o=>o[1]());
   if(ball){
@@ -1030,6 +1168,7 @@ function snapshot(copy=false){
   try{return canvas.toDataURL('image/jpeg',.94)}catch(_){return null}
 }
 window.Scene={ready,setState,update,draw,pick,point,stop,go,queuePlot,cancelPlots,work,rest,pat,call,fetchBall,sniff,text,splash,trail,plots,
+  previewCrop,cropLabel,hideCrop,welcome,
   shift,fit,magnify,pan,showLights,gardenMoment,resolveSign,snapshot,
   lookAt(x){if(view[2]<1350)focus=clamp(x,view[2]/2,1600-view[2]/2)},
   get zoom(){return zoom},get restAt(){return bench},get pathOnly(){return !!target?.pathOnly},

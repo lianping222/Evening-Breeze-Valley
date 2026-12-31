@@ -55,7 +55,7 @@ function signs(s,list){
   }
 }
 function hit(s,x,y){
-  if(s.place!=='ranch')return;
+  if(s.place!=='ranch'&&s.place!=='works')return;
   const h=hits.find(a=>Math.abs(x-a.x)<a.w&&y>a.y-a.h&&y<a.y+9);
   return h&&[h.kind,h.id];
 }
@@ -424,7 +424,10 @@ function estate(s,list,g,t,zen,shade){
     const y=street?shopY[i]:wallY[i];
     if(k&&(!street||Workshop.built(s,k))){
       const h=street?[198,221,184,224,181,169,188][i]:k==='hall'?252:k==='tower'||k==='chapel'?225:186;
-      shadow(s,g,x,y-4,h*.46,h*.085);draw(g,k,x,y,h,h);
+      shadow(s,g,x,y-4,h*.46,h*.085);
+      const mill=k==='windmill'&&currentJob(s,k);
+      if(mill&&!mill.hand)sails(g,x,y,h,reduced?.matches?0:t);
+      else draw(g,k,x,y,h,h);
       const grade=Tiers.level(s,k);
       if(grade>=2&&i%3===1)draw(g,'windowBox',x-46,y+11,59,40);
       if(grade>=3&&i%2===0)draw(g,'brassLamp',x+48,y-43,26,43);
@@ -443,8 +446,7 @@ function estate(s,list,g,t,zen,shade){
     }
   }
   if(street){
-    list.push([634,()=>{shadow(s,g,330,634,67,14);draw(g,'handmill',330,635,121)}]);
-    hits.push({kind:'shopfront',id:'windmill',x:330,y:636,w:66,h:119});
+    streetWork(s,list,g,t);
     for(const [x,y] of [[180,761],[1158,735]]){
       list.push([y,()=>{shadow(s,g,x,y,42,9);draw(g,'lamppost',x,y,86,180)}]);
     }
@@ -493,7 +495,7 @@ function estate(s,list,g,t,zen,shade){
 }
 // 各畦保留原来的投影中心和左右两个种植位。石埂、松土、水池和葡萄架按实种作物生成。
 function ledge(g,season,s,i){
-  const [x,y]=plot(false,i),rand=flecks(680+i*93),row=s.terrace.rows[i],wet=row.some(p=>p?.watered);
+  const [x,y]=plot(false,i),rand=flecks(680+i*93),row=s.terrace.rows[i],wet=s.weather==='rain'&&!F.snow(s)||row.some(p=>p?.watered);
   const rim=(u,f)=>y+f*(44+7*Math.cos(u*.016+i*3))+2*Math.sin(u*.1);
   if(!T.opened(s,i)){
     verge(g,season,x,y+1,173,76,52);
@@ -701,6 +703,530 @@ function workGround(s,g){
     rail(c,1096,777,166,-14);
   });
 }
+// 图集里四位师傅原本各自扛着料。把头、衣料、下装分开取框，按实际握点重画双臂。
+// 局部坐标高 200，双脚的中点为原点，朝右。原图向左的两人先把取景框镜像。
+const crew=[
+  ['staffWood', 1,-7,[138,159,151,193],[86,218,39,77],[143,303,135,93],'M-21 -201H15V-182H6L6 -177L2 -174L1 -157H-14L-14 -175L-18 -181H-21Z','M-22 -111Q-24 -90 -31 -75L-47 -30V1H25L21 -109Z'],
+  ['staffStone',-1,1,[601,167,126,119],[566,201,40,60],[628,244,99,43],'M-23 -201H35V-164L16 -166L12 -157H-6L-6 -165H-20Z','M-40 -107H40V1H-40Z'],
+  ['staffBrick',1,-1,[1032,151,141,98],[993,196,51,75],[1055,392,132,172],'M-34 -201H22V-165L6 -168L5 -155H-14L-14 -165H-34Z','M-43 -110H40V1H-43Z'],
+  ['staffBeam',-1,0,[1481,142,155,185],[1421,216,44,97],[1505,248,95,86],'M-28 -201H25V-170L8 -167L10 -155H-12L-12 -168H-28Z','M-21 -111H21L23 -86L26 -17L36 1H-36V-21L-32 -46L-26 -84Z']
+].map(([key,dir,mid,chest,sleeve,apron,head,legs])=>({key,dir,mid,chest,sleeve,apron,head,legs}));
+const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+function daub(g,x,y,w,h,tint,angle=0){
+  oval(g,x,y,w,h,'#56321ed9',angle);oval(g,x,y-.6,w-.9,h-.85,tint,angle);
+}
+function strokeWood(g,x,y,a,b,d){
+  stroke(g,x,y,a,b,'#4d2b1b',d+2);stroke(g,x,y,a,b,'#ad6737',d);
+  stroke(g,x-1,y-1,a-1,b-1,'#e9b874',d*.36);
+}
+function polygon(g,fill,...points){
+  g.beginPath();
+  for(let i=0;i<points.length;i+=2)g.lineTo(points[i],points[i+1]);
+  g.closePath();g.fillStyle=fill;g.fill();g.strokeStyle='#50301eac';g.lineWidth=1.25;g.stroke();
+}
+function bench(g,y,wide=86){
+  for(const x of [19,wide+3])strokeWood(g,x,y,x-3,-5,7);
+  strokeWood(g,17,y*.45,wide+1,y*.45,5);
+  polygon(g,'#955028',5,y,wide+14,y,wide+14,y+10,5,y+10);
+  polygon(g,'#e0aa69',5,y,16,y-7,wide+18,y-7,wide+14,y);
+  for(let j=0;j<9;j++)stroke(g,14+j*5,y+1+j%6,31+j*5,y+3+j%6,j%3?'#532b1a99':'#e5a661',.8);
+  for(const x of [16,wide+5])oval(g,x,y+5,1.6,1.6,'#472514');
+}
+function actionTime(t,period,reps,rest){
+  // 歇手前先减速，重新握紧后再加速。组内的往复动作保持连续。
+  const run=period*reps,phase=t%(run+rest);
+  if(phase>=run)return 0;
+  const ease=Math.min(phase,run-phase),u=Air.clamp(ease/.21);
+  const at=ease*u*(2-u);
+  return (phase<run/2?at:run-at)/period%1;
+}
+function workPose(kind,t){
+  const chopping=kind==='wood',stone=kind==='stone';
+  const period={wood:1.72,stone:.93,brick:3.25,beam:1.21,mill:1.74,flour:2.2,dairy:2.3,jam:1.9,cloth:1.48,sew:1.03,bun:1.82,cake:2.74}[kind];
+  // 用连续的本地动作时钟微调轻重和快慢，换帧、暂停、截图时不用随机数。
+  const breath=Math.sin(t*2.06),effort=.94+.06*Math.cos(t*1.37);
+  const p=actionTime(t+.042*Math.sin(t*1.8)+.037*Math.sin(t*.77),period,stone?5:kind==='brick'?1:3,1.04);
+  const wave=.5-.5*Math.cos(p*2*Math.PI),z=Math.sin(p*2*Math.PI);
+  const rise=(a,b)=>{const n=Air.clamp((p-a)/(b-a));return n*n*(3-2*n)};
+  const pulse=(a,b,c,d)=>rise(a,b)-rise(c,d);
+  // 胯部先移重心，胸背再跟上。双手和工具仍以工作台为基准，不能一起被身体带离台面。
+  let shift=2*wave,sink=2+3*wave,turn=.13+.095*wave,roll=-.04*z,reach=2*wave;
+  let gaze=.32+.055*z,angle=0,hand,other;
+  switch(kind){
+    case 'wood':
+    case 'stone':{
+      const gather=pulse(0,.12,.13,.36),stretch=pulse(.1,.39,.43,.65);
+      const strike=rise(.43,.65),load=pulse(.39,.685,.715,.985);
+      const bounce=pulse(.65,.735,.75,.89),recover=pulse(.70,.855,.86,1);
+      const lift=rise(.09,.42)*(1-strike**2)*effort;
+      const hit=pulse(.48,.65,.68,.98);
+      if(chopping){
+        shift=-4*gather-6*stretch+7*load-2*recover;
+        sink=2+5*gather-1.7*stretch+9*load-3*recover;
+        turn=.125+.07*gather-.25*stretch+.30*load-.035*recover;
+        roll=-.07*stretch+.09*load;reach=-3*stretch+4*load;
+        gaze=.42+.12*stretch+.055*load-.035*bounce;
+        angle=.265-1.52*lift+.29*hit-.08*bounce;
+        hand=[23-3*lift+8*hit,-111-38*lift+3*hit-3*bounce];
+        other=[hand[0]+17*Math.cos(angle),hand[1]+17*Math.sin(angle)];
+      }else{
+        shift=1-3*stretch+4*load;sink=6-2*stretch+4*load;
+        turn=.24-.12*stretch+.11*load;roll=-.04*load;reach=3*hit;
+        gaze=.39+.04*load-.06*bounce;
+        angle=-.09-.84*lift+.28*hit-.19*bounce;
+        hand=[12+11*lift-3*hit,-128-14*lift+2*hit-2*bounce];
+        other=[52,-105];
+      }
+      break;
+    }
+    case 'beam':{
+      const push=pulse(0,.44,.51,.975),drive=pulse(0,.35,.42,.95);
+      shift=-6+13*drive;sink=4+5*drive;turn=.085+.22*push;roll=.075-.14*drive;
+      reach=6*push-2;gaze=.33-.055*push;
+      hand=[7+31*push,-107+7.09*push];other=[23,-84];break;
+    }
+    case 'brick':
+      shift=-4+11*wave;sink=3+6*wave;turn=.09+.19*wave;roll=.055*z;
+      hand=[6+19*wave,-100+4*wave];other=[hand[0]+27,hand[1]+1];break;
+    case 'mill':
+      shift=4*z;sink=3+4*wave;turn=.16+.14*z+.07*wave;roll=-.1*z;
+      hand=[39+16*z,-119-11*wave];other=[54,-133];break;
+    case 'flour':
+      shift=5*wave;sink=4-2*z;turn=.18+.13*wave;hand=[16+25*wave,-119-11*z];other=[52,-103];break;
+    case 'dairy':
+    case 'jam':
+      shift=3*z;turn=.15+.09*z;roll=-.065*z;hand=[33+16*z,-125-7*wave];other=[57,-106];break;
+    case 'cloth':
+      shift=6*wave-2;turn=.09+.14*wave;reach=4*wave;hand=[12+35*wave,-105-2*z];other=[52,-131+11*z];break;
+    case 'sew':
+      gaze=.44-.09*wave;turn=.26-.13*wave;hand=[22,-110-18*wave];other=[46,-108];break;
+    case 'bun':{
+      const press=pulse(.05,.28,.56,.73),push=pulse(.17,.56,.62,.97);
+      shift=-3+11*pulse(.06,.48,.56,.93);sink=3+7*press;
+      turn=.12+.115*press+.145*push;roll=-.09*push;reach=3.4*press;gaze=.37-.055*push;
+      hand=[14+22*push,-104+9*press];other=[hand[0]+24,hand[1]];break;
+    }
+    case 'cake':
+      turn=.22+.09*wave;gaze=.39-.06*wave;hand=[22+19*wave,-135-2*z];other=[35+19*wave,-114-2*z];break;
+  }
+  return {kind,hand,other,angle,p,wave,z,shift:shift*effort,sink:sink*effort,turn:turn+.012*breath,roll,reach,gaze:gaze-.018*breath};
+}
+// 原画的袖山、卷边中点和横向比例。衣料顺着上臂走，卷起的部分随肘窝收拢。
+const fabric=[[117,183,87,308,.208],[593,183,570,279,.21],
+  [1013,174,1005,286,.199],[1452,176,1423,332,.214]];
+// 每只手跟随工具。以肩和腕为两端解出肘部，沿肌肉外沿画一条连续轮廓。
+// 肘窝朝弯曲内侧收，外肘接圆弧。卷袖压在上臂末端，腕口与握拳处不画分界线。
+function arm(g,shoulder,grip,img,shirt,far,person){
+  const [x,y]=shoulder,[a,b]=grip,dx=a-x,dy=b-y,r=Math.max(.01,Math.hypot(dx,dy));
+  const slack=31*31-r*r/4;
+  const h=Math.sqrt((slack+Math.hypot(slack,56))*.5)*(far?-.24*Air.clamp((dy-7)/29):1);
+  const u=(x+a)*.5-dy*h/r,v=(y+b)*.5+dx*h/r;
+  const l=Math.max(.01,Math.hypot(u-x,v-y)),m=Math.max(.01,Math.hypot(a-u,b-v));
+  const ex=(u-x)/l,ey=(v-y)/l,fx=(a-u)/m,fy=(b-v)/m;
+  const flex=Air.clamp(1-ex*fx-ey*fy),w=far?4.8:5.45;
+  const side=ex*fy-ey*fx;
+  // 从上臂转到前臂时共用切线，弯到最紧也不把外肘画成直角。
+  const norm=Math.max(.12,Math.hypot(ex+fx,ey+fy));
+  const tx=(ex+fx)/norm,ty=(ey+fy)/norm;
+  // 皮肤从卷袖内延伸到掌根。控制点分别沿上臂和前臂，不在转角处封口。
+  g.save();
+  const outline=new Path2D();
+  for(const sign of [1,-1]){
+    const p=sign*ey,q=-sign*ex,n=sign*fy,o=-sign*fx;
+    const outside=Air.clamp(.5+sign*side*1.6);
+    const curve=w*(.78+.45*outside),radius=curve/Math.max(1.25,norm);
+    const sx=u-ex*13+p*5.2,sy=v-ey*13+q*5.2;
+    const elbowX=u+(p+n)*radius,elbowY=v+(q+o)*radius;
+    const handle=1.1+3.9*outside;
+    const lowX=u+fx*m*.36+n*w,lowY=v+fy*m*.36+o*w;
+    const wristX=a-2*fx+3.1*n,wristY=b-2*fy+3.1*o;
+    if(sign===1){
+      outline.moveTo(sx,sy);
+      outline.bezierCurveTo(sx+ex*8,sy+ey*8,elbowX-tx*handle,elbowY-ty*handle,elbowX,elbowY);
+      outline.bezierCurveTo(elbowX+tx*handle,elbowY+ty*handle,lowX-fx*5,lowY-fy*5,lowX,lowY);
+      outline.bezierCurveTo(lowX+fx*m*.21,lowY+fy*m*.21,wristX-6*fx,wristY-6*fy,wristX,wristY);
+    }else{
+      outline.lineTo(wristX,wristY);
+      outline.bezierCurveTo(wristX-6*fx,wristY-6*fy,lowX+fx*m*.21,lowY+fy*m*.21,lowX,lowY);
+      outline.bezierCurveTo(lowX-fx*5,lowY-fy*5,elbowX+tx*handle,elbowY+ty*handle,elbowX,elbowY);
+      outline.bezierCurveTo(elbowX-tx*handle,elbowY-ty*handle,sx+ex*8,sy+ey*8,sx,sy);
+    }
+  }
+  g.fillStyle=far?'#bc8359':'#dea273';g.fill(outline);
+  g.strokeStyle='#6d442c74';g.lineWidth=.65;g.stroke(outline);g.clip(outline);
+  g.save();g.translate(u,v);g.rotate(Math.atan2(-fx,fy));
+  g.drawImage(img,69,326,39,89,-7,-12,14,m+19);
+  const light=g.createLinearGradient(-6,0,6,0);
+  light.addColorStop(0,'#75422c88');light.addColorStop(.34,'#b7714920');
+  light.addColorStop(.78,far?'#753a223a':'#ffd19760');light.addColorStop(1,'#ba725851');
+  g.fillStyle=light;g.fillRect(-10,-18,20,m+26);
+  stroke(g,2,5,1.6,m*.62,'#fff1c43d',1.1);
+  g.restore();
+  if(far){g.fillStyle='#743f2529';g.fill(outline)}
+  g.restore();
+
+  // 袖山顺着肩线长出来，露出背光一侧的折痕；袖口沿着肘弯倾斜并挤出衣褶。
+  const length=l-5.7-flex*2.8,skew=side*2.3;
+  g.save();g.translate(x,y);g.rotate(Math.atan2(-ex,ey));
+  const sleeve=new Path2D();
+  sleeve.moveTo(-7.5,length);
+  sleeve.bezierCurveTo(-9,length-6,-9.8,6,-7.6,-1.8);
+  sleeve.bezierCurveTo(-6.3,-8,-1,-10.1,4.3,-7.4);
+  sleeve.bezierCurveTo(10.7,-3.8,9.2,7,8.3,length*.61);
+  sleeve.quadraticCurveTo(7.1,length-3,7.7,length+skew);
+  sleeve.bezierCurveTo(3,length+skew+4,0,length+1,-7.5,length);
+  g.save();g.clip(sleeve);
+  g.fillStyle=person?'#d1b18d':'#746441';g.fillRect(-12,-12,24,length+20);
+  g.drawImage(img,...shirt,-10.1,-9,20.2,length+13);
+  const [sx,sy,bx,by,stretch]=fabric[person];
+  g.save();
+  g.scale(stretch,(length+.5)/Math.hypot(bx-sx,by-sy));
+  g.rotate(Math.atan2(bx-sx,by-sy));
+  g.drawImage(img,sx-92,sy-52,166,236,-92,-52,166,236);
+  g.restore();
+  const fold=g.createLinearGradient(-9,0,9,0);
+  fold.addColorStop(0,'#51351c62');fold.addColorStop(.26,'#fedb9f29');
+  fold.addColorStop(.52,far?'#65341525':'#ffefc22b');fold.addColorStop(1,'#3d25155e');
+  g.fillStyle=fold;g.fillRect(-11,-12,22,length+20);
+  for(let i=0;i<2;i++){
+    const v=length-1.7-i*(3.4+.6*flex);
+    g.beginPath();g.moveTo(i?-5:-10,v-.65);
+    g.bezierCurveTo(-3,v+2.8,2,v-1+skew,10-i*2,v+skew-1.4*i);
+    g.strokeStyle='#5d392e54';g.lineWidth=i?1.1:.74;g.stroke();
+    g.save();g.translate(0,-.82);g.strokeStyle='#fff0bc59';g.lineWidth=.65;g.stroke();g.restore();
+  }
+  g.restore();
+  // 肩部由布纹与软阴影交接，避免画出硬质关节外圈。
+  const edge=g.createLinearGradient(0,-7,0,length);
+  edge.addColorStop(0,'#6e462012');edge.addColorStop(.61,'#6e462064');edge.addColorStop(1,'#75482cac');
+  g.strokeStyle=edge;g.lineWidth=.65;g.stroke(sleeve);
+  g.beginPath();g.moveTo(-7,length-1);g.quadraticCurveTo(0,length+3,7.7,length+skew);
+  g.strokeStyle=person?'#dbbd9091':'#a89c6799';g.lineWidth=.97;g.stroke();
+  g.restore();
+  return Math.atan2(fy,fx);
+}
+// 靴底不参与骨架变换。原画的裤腿沿裤缝分开，以脚踝、膝盖、髋为支点转动。
+// 裤口压住靴筒，膝上两段重叠；围裙较长的窑工由裙摆遮住膝盖。
+const stance=[
+  [[-21,-17,-9],[12,13,11]],
+  [[-12,-13,-9],[21,19,11]],
+  [[-18,-17,-9],[13,12,10]],
+  [[-12,-10,-8],[21,17,10]]
+];
+function footing(g,person,pose,cut){
+  const {shift,sink,roll}=pose;
+  const lower=crew[person].bottom,skirt=person===2;
+  function slice(left,right,top,bottom,knee){
+    g.save();g.beginPath();
+    if(knee===undefined)g.rect(left,top,right-left,bottom-top);
+    else{
+      const l=Math.max(left,knee-15),r=Math.min(right,knee+15);
+      g.moveTo(l,top+12);g.quadraticCurveTo(l+1,top-2,knee,top);
+      g.quadraticCurveTo(r-1,top,r,top+12);g.lineTo(r,bottom-9);
+      g.lineTo(Math.min(right,knee+13),bottom-6);
+      g.quadraticCurveTo(knee,bottom+4,Math.max(left,knee-14),bottom-3);
+      g.lineTo(l,bottom-8);g.closePath();
+    }
+    g.clip();cut(lower);g.restore();
+  }
+  function bend(x,y,x1,y1,a,b,a1,b1,paint){
+    const angle=Math.atan2(b1-b,a1-a)-Math.atan2(y1-y,x1-x);
+    const scale=Math.hypot(a1-a,b1-b)/Math.hypot(x1-x,y1-y);
+    g.save();g.translate(a,b);g.rotate(angle);g.scale(1,scale);g.translate(-x,-y);
+    paint();g.restore();
+  }
+  slice(-60,60,skirt?-40:-30,4);
+  if(skirt){
+    bend(0,-36,0,-97,shift*.24,-36+sink*.15,shift,-97+sink,()=>slice(-60,60,-110,-32));
+  }else{
+    for(const [i,[foot,knee,hip]] of stance[person].entries()){
+      const left=i?-1:-55,right=i?55:1;
+      // 蹲下时膝盖向前，后脚多弯一点；还原时脚踝仍在原处。
+      const a=hip+shift,b=-98+sink+hip*roll;
+      const x=knee+shift*.43+sink*(i?.94:1.19),y=-61+sink*.53;
+      bend(foot,-27,knee,-61,foot,-27,x,y,()=>slice(left,right,-66,-24));
+      bend(knee,-61,hip,-98,x,y,a,b,()=>slice(left,right,-102,-55,knee));
+    }
+  }
+  g.save();g.translate(shift,sink-100);g.rotate(roll);g.translate(0,100);
+  g.beginPath();g.ellipse(0,-93,22,12,0,0,Math.PI*2);g.clip();cut(lower);
+  g.restore();
+}
+function grip(g,x,y,axis,handle,far,kind,img){
+  // 掌根跟前臂同向，四指和拇指分别绕过柄的两面。拇指根留在腕线内侧。
+  const glove=kind==='brick',base=glove?'#af7840':far?'#c78860':'#dda075';
+  const shade=glove?'#674129':'#9a5e45',light=glove?'#deb06a':'#ffd2a0';
+  g.save();g.translate(x,y);g.rotate(axis);
+  g.beginPath();g.moveTo(-7,-3.6);
+  g.bezierCurveTo(-3,-3.1,-1,-5.2,2,-4.3);
+  g.bezierCurveTo(7,-3.3,6,2.4,3,3.3);
+  g.quadraticCurveTo(0,4.8,-6,3.5);
+  g.fillStyle=base;g.fill();
+  g.beginPath();g.moveTo(-7,3.3);g.quadraticCurveTo(-3,3.1,1,4.1);
+  g.lineWidth=.75;g.strokeStyle=shade;g.stroke();
+  g.rotate(handle-axis);
+  const length=['bun','cloth','flour'].includes(kind)?5.8:4.35;
+  g.beginPath();g.moveTo(-3,-3.6);
+  g.bezierCurveTo(0,-5.3,length+1,-4.3,length+.6,-1.6);
+  g.quadraticCurveTo(length+1.6,4.3,length-1.7,4.4);
+  g.quadraticCurveTo(-.4,4.7,-3.3,2.6);
+  g.fillStyle=base;g.fill();
+  g.save();g.clip();
+  if(glove)g.drawImage(img,1067,320,75,47,-4,-5,11,10);
+  else{
+    g.globalAlpha=far?.59:.85;
+    g.drawImage(img,1394,439,44,52,-4,-5,11,10);
+  }
+  g.restore();g.lineWidth=.62;g.strokeStyle='#683a2373';g.stroke();
+  for(let j=0;j<3;j++){
+    const u=length-1-j*1.8;
+    stroke(g,u,.35,u-.6,3.1,shade,.52);stroke(g,u+.4,-.8,u+.3,.5,light,.42);
+  }
+  g.beginPath();g.moveTo(-4.2,-2.1);g.quadraticCurveTo(-1.3,-4.5,2.6,-1.5);
+  g.quadraticCurveTo(4,.5,1,1);g.lineTo(-2.2,-.3);
+  g.fillStyle=base;g.fill();g.strokeStyle=shade;g.lineWidth=.57;g.stroke();
+  stroke(g,-2.6,-2,1.6,-1.85,light,.68);g.restore();
+}
+function craft(g,person,pose,job){
+  const q=crew[person],{hand,other,kind,shift,sink,turn,roll,gaze,reach}=pose;
+  // 沿用 Produce 的原图加载、重试和帧选择。原画没到时整个人都不画，避免半身悬空。
+  let frame;
+  draw({drawImage(...args){frame=args}},q.key,0,0,120,200);
+  if(!frame)return;
+  const cut=clip=>{
+    g.save();g.translate(-q.mid*q.dir,1.9);g.scale(q.dir,1);g.clip(clip);g.drawImage(...frame);g.restore();
+  };
+  const img=frame[0],wx=shift+12*Math.sin(roll),wy=-100+sink-12*Math.cos(roll);
+  const shoulder=(x,h)=>[wx+x*Math.cos(turn)+h*Math.sin(turn),wy+x*Math.sin(turn)-h*Math.cos(turn)];
+  g.lineJoin=g.lineCap='round';q.bottom??=new Path2D(q.legs);
+  footing(g,person,pose,cut);
+  const backArm=arm(g,shoulder(14-reach*.4,37),other,img,q.sleeve,true,person);
+  // 先画胯上的衣褶，再把上衣压在腰带上。胸背转动围绕腰椎，眼睛仍看着干活的地方。
+  g.save();g.translate(wx,wy);g.rotate(roll);
+  g.beginPath();g.moveTo(-18,-12);g.lineTo(19,-13);g.quadraticCurveTo(21,1,19,12);
+  g.bezierCurveTo(16,20,-13,19,-18,12);g.quadraticCurveTo(-22,-2,-18,-12);g.closePath();g.clip();
+  g.fillStyle=['#60583a','#506383','#a4553a','#705033'][person];g.fillRect(-24,-14,48,35);
+  g.scale(q.dir,1);g.drawImage(img,...q.apron,-24,-14,48,34);
+  for(let i=-2;i<=2;i++){
+    const u=i*8;
+    stroke(g,u,5,u-2+shift*.25,14,'#4d301f45',1.7);
+    stroke(g,u+1,6,u-.8+shift*.25,12,'#f7deb630',1);
+  }
+  g.restore();
+  g.save();g.translate(wx,wy);g.rotate(turn);g.translate(0,112);
+  // 衣领里的颈根随胸廓，头部另绕颈椎转动，抬眼和低头时仍盖住裁切边。
+  g.save();g.beginPath();g.ellipse(0,-164,6,9,turn*.3,0,Math.PI*2);g.clip();
+  const neck=[[187,116,31,39],[655,135,30,31],[1066,108,34,43],[1534,116,32,32]][person];
+  g.drawImage(img,...neck,-8,-174,16,20);g.restore();
+  g.save();g.translate(0,-163);g.rotate(gaze-turn);g.translate(0,163);
+  cut(q.top??=new Path2D(q.head));
+  if(kind==='cake'){
+    for(let i=0;i<3;i++)daub(g,-12+11*i,-201-i%2*4,9,9,'#fff4d7');
+    polygon(g,'#e8d1a9',-19,-200,15,-200,13,-194,-16,-194);
+  }
+  g.restore();
+  g.save();g.scale(q.dir,1);
+  g.beginPath();g.moveTo(-21,-108);g.quadraticCurveTo(-18,-126,-21,-145);
+  g.quadraticCurveTo(-18,-161,-6,-162);g.lineTo(3,-157);g.lineTo(8,-161);
+  g.bezierCurveTo(23,-157,18,-143,21,-131);g.quadraticCurveTo(22,-116,18,-108);
+  g.bezierCurveTo(11,-106,-9,-104,-21,-108);
+  g.strokeStyle='#693f25a6';g.stroke();g.clip();
+  g.fillStyle=['#60583a','#506383','#a4553a','#705033'][person];g.fillRect(-24,-166,48,73);
+  g.drawImage(img,...q.chest,-22,-163,45,56);
+  for(let i=0;i<3;i++)stroke(g,-21,-114-i*4,-8,-114-i*6,'#42271342',1.5);
+  g.restore();
+  if(job)stroke(g,-7,-159,11,-155,kind==='dairy'?'#326877':'#a34e34',3);
+  g.restore();
+  g.save();g.translate(wx,wy);g.rotate(roll);
+  if(person===3)for(const i of [0,1]){
+    g.beginPath();g.moveTo(-20,1-i);g.quadraticCurveTo(2,5-i,21,1-i);
+    g.lineWidth=i?.9:3.2;g.strokeStyle=i?'#ffe6c48f':'#563521ad';g.stroke();
+  }
+  g.restore();
+  if(job)counter(g,pose,job);
+  else cutting(g,pose);
+  const frontArm=arm(g,shoulder(-13+reach,39),hand,img,q.sleeve,false,person);
+  grip(g,...other,backArm,kind==='stone'?Math.PI/2:pose.angle,true,kind,img);
+  grip(g,...hand,frontArm,pose.angle,false,kind,img);
+}
+function cutting(g,{kind,hand,other,angle,p,wave}){
+  const [x,y]=hand,chop=kind==='wood',v=chop?-62:-74;
+  if(chop||kind==='stone'){
+    let atlas;
+    draw({drawImage(img){atlas=img}},'lumberyard',0,0,120);
+    if(chop){
+      if(atlas){
+        g.save();g.beginPath();g.moveTo(57,-2);g.quadraticCurveTo(65,-22,62,-52);
+        g.quadraticCurveTo(81,-59,100,-52);g.quadraticCurveTo(98,-20,105,-3);
+        g.quadraticCurveTo(82,3,57,-2);g.clip();
+        g.drawImage(atlas,175,419,96,57,56,-57,50,60);g.restore();
+      }else polygon(g,'#86532b',58,-4,63,-54,99,-55,106,-2);
+      daub(g,81,-52,20,4.5,'#d6a26b');
+      if(atlas){
+        g.save();g.beginPath();g.moveTo(75,-67);g.lineTo(95,-66);g.quadraticCurveTo(103,-60,97,-54);
+        g.lineTo(75,-53);g.bezierCurveTo(66,-54,68,-66,75,-67);g.clip();
+        g.drawImage(atlas,521,255,84,39,69,-67,31,14);g.restore();
+      }else daub(g,74,-59,6.5,8,'#e6b574');
+    }else{
+      polygon(g,'#8b8072',11,-3,15,-18,12,-32,20,-45,23,-57,37,-73,56,-76,65,-74,73,-59,84,-52,90,-36,89,-24,98,-5,72,-1,54,-3,29,0);
+      if(atlas){
+        g.save();g.clip();g.drawImage(atlas,820,261,155,135,8,-78,91,79);g.restore();
+      }
+      stroke(g,52,-116,52,-74,'#453c34',6);stroke(g,51,-114,51,-77,'#e5dbc1',2);
+      stroke(g,47,-116,57,-116,'#76614c',4);
+    }
+    g.save();g.translate(x,y);g.rotate(angle);
+    const l=chop?63:44;
+    strokeWood(g,-9,0,l+2,0,5);
+    if(chop){
+      const steel=g.createLinearGradient(l,-6,l+6,10);
+      steel.addColorStop(0,'#3b3a3a');steel.addColorStop(.5,'#606568');steel.addColorStop(1,'#8a938b');
+      polygon(g,steel,l-7,-6,l+5,-6,l+14,10,l-11,10);
+      stroke(g,l-10,9,l+13,9,'#e8debf',1.9);
+    }else{
+      polygon(g,'#665956',l-7,-12,l+6,-12,l+6,3,l-7,3);
+      stroke(g,l-5,-10,l+4,-10,'#d4d7d1',2);
+    }
+    g.restore();
+    const f=(p-.65)/.31;
+    if(f>0&&f<1)for(let j=0;j<7;j++){
+      const z=(chop?85:52)+(j-3)*f*14;
+      oval(g,z,v-f*(1-f)*(66+13*j),2.8,1.5,chop?'#f3ce81':'#e5d9c3',j+f*6);
+    }
+  }else if(kind==='beam'){
+    bench(g,-65,103);
+    polygon(g,'#b2763e',23,-81,116,-81,116,-63,23,-63);
+    stroke(g,24,-79,115,-79,'#ffdd8a',3);stroke(g,68,-81,68,-70,'#633e27',2);
+    g.save();g.translate(x,y);g.rotate(.225);
+    polygon(g,'#b5b8ae',4,-6,92,3,92,10,5,10);
+    stroke(g,15,-3,87,4,'#fffadb',1.8);
+    for(let j=4;j<22;j++)stroke(g,j*4,9,j*4+2,12,'#66574d',2);
+    polygon(g,'#974f27',-5,-8,9,-9,14,9,-4,7);
+    g.restore();
+    if(p)for(let j=0;j<5;j++){
+      const z=(p*3+.2*j)%1;
+      oval(g,68+z*(j-2)*8,-65+z*61,1.7,1,'#ffcf78',j);
+    }
+  }else{
+    strokeWood(g,x-8,y,x+79,y+3,5);
+    stroke(g,x+61,y+1,x+100,y+2,'#3f3029',5);
+    const u=x+68;
+    polygon(g,'#bf4d26',u,y-13,u+28,y-13,u+28,y,u,y);
+    stroke(g,u,y-12,u+27,y-12,'#ffb76b',2.5);
+    if(wave>.43)glow(g,u+17,y-4,37,'#ff942192');
+  }
+}
+function counter(g,pose,job){
+  const {kind,hand,other,p,wave,z}=pose,[x,y]=hand;
+  const product=Object.keys(Workshop.recipes[job.key].out)[0];
+  const dish=kind==='jam'||kind==='dairy';
+  bench(g,kind==='mill'?-49:kind==='cake'?-73:-86,kind==='mill'?64:86);
+  if(kind==='mill'){
+    // 截去原画静止的曲柄，只保留料斗与石磨。转轴到木柄的投影是一条椭圆。
+    g.save();g.beginPath();g.rect(0,-146,61,32);g.rect(0,-114,38,10);g.rect(0,-104,87,54);g.clip();
+    draw(g,'handmill',49,-50,84);g.restore();
+    stroke(g,40,-108,x,y+12,'#543d28',5);stroke(g,x,y+12,x,y,'#866041',5);
+    strokeWood(g,x-5,y,x+6,y,5);
+  }else if(kind==='flour'){
+    daub(g,47,-95,22,12,'#bd8c59');daub(g,47,-103,21,5,'#ffda8f');
+    strokeWood(g,x,y,x+14,y+6,4);daub(g,x+15,y+3,10,5,'#ab7955');
+    if(wave>.48)for(let j=0;j<9;j++){
+      const a=(p*6+j*.23)%1;
+      oval(g,x+12+j%5,y+5+(-109-y)*a,1.4,1.1,'#fff3c1');
+    }
+  }else if(dish){
+    polygon(g,'#ad6234',14,-104,65,-104,58,-86,21,-86);
+    daub(g,39,-104,26,7,kind==='jam'?'#a03550':'#fff1c7');
+    strokeWood(g,x-5,y-8,41+z*13,-103,3);
+    oval(g,41+z*13,-102,5,2,'#ffeeac98');
+    for(let j=0;j<3;j++){
+      const a=(p*2+j/3)%1;
+      if(p)oval(g,35+9*j+z*3,-111-a*26,2+a*4,3+a*3,'#fffde982');
+    }
+  }else if(kind==='cloth'){
+    for(const u of [11,65])strokeWood(g,u,-87,u,-147,5);
+    strokeWood(g,9,-146,66,-146,4);strokeWood(g,8,-88,67,-88,4);
+    for(let j=0;j<13;j++)stroke(g,16+j*3.6,-145,16+j*3.6,-89,'#ffeeca',1.6);
+    g.fillStyle='#5e8d92';g.fillRect(16,-103,44,24);
+    for(const a of [-97,-94,-83])stroke(g,16,a,60,a,'#edd69c',1.6);
+    strokeWood(g,16,other[1],61,other[1],3);
+    daub(g,x+6,y,12,3.8,'#b35236');
+  }else if(kind==='sew'){
+    draw(g,product,43,-88,32);
+    stroke(g,x,y,x+14,-109,'#fbf4d3',1.4);stroke(g,35,-106,42,-116,'#51342f',1.4);
+    draw(g,job.key==='roseBag'?'rose':'lavender',79,-89,37);
+  }else if(kind==='bun'){
+    daub(g,40,-92,23+3*wave,9-2*wave,'#f7d493');
+    strokeWood(g,x-8,y,x+32,y,4);stroke(g,x+5,y,x+19,y,'#d09047',11);
+    draw(g,'bun',84,-89,32);
+  }else{
+    draw(g,product,47,-77,39,33);
+    polygon(g,'#fff2d3',x-7,y-6,x+4,y-13,x+20,y+34);
+    for(let j=0;j<1+wave*6;j++)oval(g,41+j*3,-101-z*2,2.3,2.8,'#fffde9');
+    draw(g,'strawberry',82,-83,22);
+  }
+  if(dish||kind==='cloth')draw(g,product,84,-88,31);
+}
+function sails(g,x,y,w,t){
+  g.save();g.translate(x,y);g.scale(w/200,w/200);
+  // 塔身沿瓦檐裁切。四扇帆共用一个轴，不把原有静帆叠在转动的帆后面。
+  polygon(g,'#dec090',-43,-51,-34,-114,34,-114,43,-51);
+  for(let i=0;i<6;i++)stroke(g,-34,-104+8*i,34,-104+8*i,'#ae7b4980',1.2);
+  g.save();g.beginPath();g.rect(-62,-61,124,62);
+  g.moveTo(-40,-60);g.lineTo(-28,-82);g.lineTo(-8,-108);g.lineTo(9,-108);g.lineTo(29,-82);g.lineTo(40,-60);g.closePath();g.clip();
+  draw(g,'windmill',0,0,200);g.restore();
+  polygon(g,'#be5c32',-45,-111,0,-165,45,-111);
+  for(let i=0;i<5;i++)stroke(g,-38+6*i,-116-7*i,38-6*i,-116-7*i,'#76351691',1.5);
+  g.translate(0,-129);g.rotate(t*.73+.53);
+  for(let j=0;j<4;j++){
+    g.rotate(Math.PI/2);strokeWood(g,0,0,90,0,2.7);
+    polygon(g,'#fff3cf',17,1,89,1,89,19,17,12);
+    for(let i=0;i<6;i++)stroke(g,25+i*11,1,25+i*11,12+i,'#9c6e43b0',1.4);
+  }
+  daub(g,0,0,7,7,'#b67a3a');oval(g,0,0,3,3,'#ffda82');
+  g.restore();
+}
+function currentJob(s,id){
+  const time=Workshop.stamp(s);
+  return s.workshop.jobs[id]?.find(j=>j.start<=time&&time<j.end);
+}
+function artisan(s,list,g,t,id,x,y,dir,person,kind,job){
+  const scale=job?.79:.94;
+  const running=job||!Works.full(s,id);
+  const pose=workPose(kind,reduced?.matches?0:t+person*.49);
+  hits.unshift({kind:job?'shopfront':'worksSite',id,x:x+dir*scale*36,y,w:scale*77,h:scale*199});
+  list.push([y,()=>{
+    shadow(s,g,x,y-2,43,8);
+    if(!running){draw(g,crew[person].key,x,y,111,188);return}
+    shadow(s,g,x+dir*scale*60,y,scale*58,7);
+    g.save();g.translate(x,y);g.scale(dir*scale,scale);
+    craft(g,person,pose,job);
+    g.restore();
+  }]);
+}
+function streetWork(s,list,g,t){
+  const mill=currentJob(s,'windmill'),built=Workshop.built(s,'windmill');
+  if(mill?.hand){
+    artisan(s,list,g,t,'windmill',284,699,1,0,'mill',mill);
+  }else if(built){
+    list.push([688,()=>{
+      shadow(s,g,306,687,74,10);
+      if(mill)sails(g,306,688,176,reduced?.matches?0:t);
+      else draw(g,'windmill',306,688,176);
+    }]);
+    hits.unshift({kind:'shopfront',id:'windmill',x:306,y:688,w:75,h:174});
+    if(mill)artisan(s,list,g,t,'windmill',426,711,-1,0,'flour',mill);
+  }else{
+    list.push([634,()=>{shadow(s,g,330,634,67,14);draw(g,'handmill',330,635,121)}]);
+    hits.push({kind:'shopfront',id:'windmill',x:330,y:636,w:66,h:119});
+  }
+  for(const [i,id] of shops.slice(0,4).entries()){
+    const job=currentJob(s,id);
+    if(!job)continue;
+    const kind=['dairy',job.key==='cloth'?'cloth':'sew',job.key==='jam'?'jam':'bun','cake'][i];
+    artisan(s,list,g,t,id,[84,303,526,886][i],[538,510,548,536][i],i===3?-1:1,[2,1,3,2][i],kind,job);
+  }
+}
 const workY=[504,484,528,501];
 function works(s,list,g,t,zen){
   g.save();g.lineCap='round';
@@ -742,11 +1268,7 @@ function works(s,list,g,t,zen){
     const active=Works.staffed(s,id);
     if(active){
       const u=x+[-114,122,-128,109][i],b=y+[51,62,40,58][i];
-      list.push([b,()=>{
-        shadow(s,g,u,b-2,44,8);
-        const h=188+Math.sin(t*1.62+i*3)*1.45;
-        draw(g,['staffWood','staffStone','staffBrick','staffBeam'][i],u,b,111,h);
-      }]);
+      artisan(s,list,g,t,id,u,b,i%2?-1:1,i,['wood','stone','brick','beam'][i]);
     }
     if(have){
       const ratio=have/Works.capacity(s,id),u=x+[72,-67,96,-101][i],b=y+[41,61,33,48][i];

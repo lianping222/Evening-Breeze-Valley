@@ -71,6 +71,24 @@
   const zero=list=>Object.fromEntries(list.map(k=>[k,0]));
   const ripe=p=>!!p&&p.age+1e-8>=data[p.id].time;
   const cropYield=s=>s.harvests>=12?10:s.harvests>=8?6:s.harvests>=4?4:2;
+  // 预览只假设前面仍有效的整畦能放下。没收成的那一畦不占仓位，也不消耗加成。
+  function harvestPlan(s,i,earlier=[]){
+    if(!ripe(s.plots[i]))return null;
+    let free=window.Warehouse?.free(s)??Infinity,harvests=s.harvests,full=s.full;
+    const added={},seen=new Set();
+    for(const index of [...earlier,i]){
+      const p=s.plots[index];
+      if(!ripe(p)||seen.has(index))continue;
+      seen.add(index);
+      const bonus=Number(full>0),n=cropYield({harvests})+bonus;
+      const fits=n<=free&&integer(s.bag[p.id]+(added[p.id]||0)+n)&&integer(harvests+1);
+      if(index===i)return {n,bonus,free,short:Math.max(0,n-free),fits};
+      if(fits){
+        harvests++;full-=bonus;free-=n;
+        added[p.id]=(added[p.id]||0)+n;
+      }
+    }
+  }
   const stage=p=>ripe(p)?2:p.age>=data[p.id].time*.38?1:0;
   const snow=s=>s.weather==='rain'&&season(s.day)===2;
   const skyName=s=>snow(s)?'小雪':s.weather==='rain'?'小雨':night(s)>.55?'星夜':'晴';
@@ -478,8 +496,8 @@
     const p=s.plots[i];
     if(!p||!Number.isInteger(i))return;
     if(ripe(p)){
-      const bonus=s.full>0?1:0,n=cropYield(s)+bonus,pack={[p.id]:n};
-      if(!integer(s.bag[p.id]+n)||!integer(s.harvests+1)||window.Warehouse&&!Warehouse.room(s,pack))return 'full';
+      const {bonus,n,fits}=harvestPlan(s,i),pack={[p.id]:n};
+      if(!fits)return 'full';
       s.bag[p.id]+=n;s.full-=bonus;s.harvests++;s.plots[i]=null;
       window.Warehouse?.received(s,pack);
       window.Ledger?.harvest(s,pack);
@@ -660,6 +678,6 @@
   }
   window.Farm={key,coastKey,millKey,lakeKey,gardenKey,laying,hasPig,previousKey,legacyKey,places,data,ids,crops,cropYield,fish,seafood,supplies,friends,friend,neighbor,addOnce,note,record,
     minuteMs,dayMs,realTime,until,inHours,localWindow,season,historicSeason,yearLength,seasonLength,dayOfSeason,seasonName,skyFor,skyName,snow,dawn,dusk,forecast,trading,isFair,marketSpecial,chance,
-    create,validate,cleanName,ripe,stage,hour,clock,night,roosting,tick,advance,newDay,away,travel,plant,buy,tend,sell,sellPack,settleSale,quote,price,priceIn,value,available,take,reserve,
+    create,validate,cleanName,ripe,harvestPlan,stage,hour,clock,night,roosting,tick,advance,newDay,away,travel,plant,buy,tend,sell,sellPack,settleSale,quote,price,priceIn,value,available,take,reserve,
     foods,troughSize,foodCount,feed,setAside,takeBack,collect,adopt,fieldCost,canClear,clearField,build,bringPig,dig};
 })();
