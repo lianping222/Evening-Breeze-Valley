@@ -37,7 +37,7 @@ def runtime_files():
     return result
 
 
-def site_files():
+def site_files(drop=False):
     """公开站只用入口和一份脚本即可开局。源码和 ZIP 仍可用原来的分文件方式运行。"""
     raw = {name[len(FOLDER):]: data for name, data in runtime_files().items() if name[len(FOLDER):] in FILES}
     index = raw["index.html"].decode()
@@ -55,13 +55,23 @@ def site_files():
     index = index[:first] + f'<script defer src="{name}"></script>\n<style>\n{css}\n</style>\n' + index[last:]
     index = index.replace("Opening.start()</script>", "Opening.start()</script>\n<script>\n" + raw["first-view.js"].decode() + "</script>")
     # 同源的备用入口避开上一版已缓存的旧首页，继续读取同一份本地存档。
+    if drop:
+        index = index.replace("manifest.webmanifest", "manifest.json")
     site = {"index.html": index.encode(), name: program, "play.html": index.encode()}
     site.update((k, raw[k]) for k in FILES if k.startswith("assets/") or k == "manifest.webmanifest")
+    if drop:
+        site["manifest.json"] = site.pop("manifest.webmanifest")
     # 合并后以实际站点清单为准。保留原本的离线校验、分批安装和旧版切换规则。
     worker = raw["sw.js"].decode()
     first, last = worker.index("const scenes="), worker.index("const urls=")
     urls = ["./"] + ["./" + k for k in site]
-    worker = worker[:first] + "const files=" + json.dumps(urls, separators=(",", ":")) + ";\n" + worker[last:]
+    hashes = {k: hashlib.sha256(data).hexdigest() for k, data in site.items() if k.startswith("assets/")}
+    core = {k: hashlib.sha256(data).hexdigest() for k, data in site.items() if k not in hashes}
+    core[""] = core["index.html"]
+    manifest = "const files=" + json.dumps(urls, separators=(",", ":")) + ";\n"
+    manifest += "self.assetHashes=" + json.dumps(hashes, separators=(",", ":")) + ";\n"
+    manifest += "self.coreHashes=" + json.dumps(core, separators=(",", ":")) + ";\n"
+    worker = worker[:first] + manifest + worker[last:]
     site["sw.js"] = worker.encode()
     site[".nojekyll"] = b""
     return site
@@ -69,11 +79,8 @@ def site_files():
 
 def drop_files():
     """沿用国内静态站的入口和清单文件名。只打包，不连接托管服务。"""
-    site = site_files()
+    site = site_files(drop=True)
     del site[".nojekyll"]
-    site["manifest.json"] = site.pop("manifest.webmanifest")
-    for name in ("index.html", "play.html", "sw.js"):
-        site[name] = site[name].replace(b"manifest.webmanifest", b"manifest.json")
     suffix = b"-'+self.registration.scope;"
     if site["sw.js"].count(suffix) != 1:
         raise ValueError("请核对国内版的离线缓存名")

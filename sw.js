@@ -1,5 +1,5 @@
 // 版本与安装目录共同确定缓存名字。整批下载成功之后才切换，保留正在玩的旧页面。
-const version='evening-breeze-yard-160a-'+self.registration.scope;
+const version='evening-breeze-yard-160b-'+self.registration.scope;
 const scenes=["cottage","yard","village","wood","meadow","brook","fishing-dock","fishing-bridge","fishing-pool",
   "garden","lake","ranch","terrace","wheat","kingdom","works"];
 const art=["cover","cover-phone","liuyi","actors-animals","actors-people","locals","farmyard","seated","tackle",
@@ -29,23 +29,52 @@ async function missing(cache){
   const saved=new Set((await cache.keys()).map(r=>r.url));
   return [...urls].filter(u=>!saved.has(u));
 }
-async function fill(cache,needed){
+// 升级时只复用同一站点、与本版清单逐字节相符的图和音效。旧缓存一直留给正在游玩的页面。
+const relative=url=>url.slice(self.registration.scope.length);
+const fingerprint=url=>self.assetHashes?.[relative(url)]||self.coreHashes?.[relative(url)];
+async function matches(item,url){
+  if(!item||item.status!==200)return false;
+  const hash=await crypto.subtle.digest('SHA-256',await item.clone().arrayBuffer());
+  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')===fingerprint(url);
+}
+async function reuse(old,cache,url){
+  if(!old||!fingerprint(url))return false;
+  try{
+    const item=await old.match(url);
+    if(!await matches(item,url))return false;
+    if(old!==cache)await cache.put(url,item);
+    return true;
+  }catch{return false}
+}
+async function fill(cache,needed,old=null,complete=true){
   for(let i=0;i<needed.length;i+=2){
-    const batch=needed.slice(i,i+2).map(u=>new Request(u,{cache:'reload',priority:'low'}));
-    await cache.addAll(batch);
+    const pair=needed.slice(i,i+2);
+    const states=await Promise.allSettled(pair.map(async url=>{
+      if(await reuse(old,cache,url))return;
+      const req=new Request(url,{cache:'reload',priority:'low'});
+      if(!fingerprint(url))return cache.add(req);
+      const response=await fetch(req);
+      if(!await matches(response,url))throw Error('素材校验失败');
+      await cache.put(req,response);
+    }));
+    if(states.some(r=>r.status==='rejected'))throw Error('有素材尚未下载完成');
   }
-  if((await missing(cache)).length)throw Error('晚风谷的离线画面还不完整');
+  if(complete&&(await missing(cache)).length)throw Error('晚风谷的离线画面还不完整');
 }
 self.addEventListener('install',event=>event.waitUntil((async()=>{
-  // WebKit 曾在断点重试时只留下最后一批文件。新版本从干净的缓存开始，
-  // 核对整张清单后才能接管；旧玩家正在使用的缓存要保留到真正激活时。
-  if(await caches.has(version)){
+  // 首次使用合并版时先装入口和程序，素材在接管后逐份补齐。老玩家仍在全部核对完后才切换。
+  const scope=self.registration.scope;
+  const prior=self.assetHashes&&(await caches.keys()).reverse().find(k=>k!==version&&k.startsWith('evening-breeze-yard-')&&k.endsWith('-'+scope));
+  const partial=await caches.has(version);
+  if(partial){
     if(!(await missing(await caches.open(version))).length)return;
     await caches.delete(version);
   }
   const cache=await caches.open(version);
   try{
-    await fill(cache,[...urls]);
+    if(self.assetHashes&&!prior&&!self.registration.active){
+      await fill(cache,[...urls].filter(url=>self.coreHashes[relative(url)]),null,false);
+    }else await fill(cache,[...urls],prior?await caches.open(prior):null);
   }catch(error){
     await caches.delete(version);
     throw error;
@@ -56,20 +85,24 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
   await Promise.all(old.filter(k=>k.startsWith('evening-breeze-yard-')&&k.endsWith('-'+self.registration.scope)&&k!==version).map(k=>caches.delete(k)));
   await self.clients.claim();
 })()));
-// 只在玩家打开手册时核对清单。主动补齐时不动已有文件，多扇窗口共用同一次下载。
+// 多扇窗口共用同一次下载。检查进度不启动另一轮下载。
 let repairing;
 self.addEventListener('message',event=>{
   const port=event.ports[0];
-  if(!port||!['valley-check','valley-repair'].includes(event.data))return;
+  const prepare=event.data==='valley-prepare';
+  if(!prepare&&(!port||!['valley-check','valley-repair'].includes(event.data)))return;
   event.waitUntil((async()=>{
     try{
+      if(event.data==='valley-check'&&repairing){port.postMessage('busy');return}
       const cache=await caches.open(version),needed=await missing(cache);
-      if(needed.length&&event.data==='valley-repair'){
-        if(!repairing)repairing=fill(cache,needed).finally(()=>{repairing=null});
+      if(needed.length&&prepare||event.data==='valley-repair'){
+        const work=self.assetHashes?[...urls].filter(u=>fingerprint(u)||needed.includes(u)):needed;
+        if(!repairing)repairing=fill(cache,work,cache).finally(()=>{repairing=null});
+        port?.postMessage('busy');
         await repairing;
       }
-      port.postMessage(needed.length===0||event.data==='valley-repair');
-    }catch{port.postMessage(false)}
+      port?.postMessage(needed.length===0||event.data==='valley-repair');
+    }catch{port?.postMessage(false)}
   })());
 });
 self.addEventListener('fetch',event=>{

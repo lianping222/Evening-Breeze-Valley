@@ -1,5 +1,6 @@
-"""在同一回环地址从 1.5.0 或 1.5.1 升级到当前网站，验证断点重试和 .6 到 .7 的保留式迁移。"""
+"""同源升级，检查缺图重试、1.5 旧档迁移和 1.6.0 的 .7 存档原地续玩。"""
 import argparse
+import hashlib
 from io import BytesIO
 import json
 from pathlib import Path
@@ -16,6 +17,7 @@ import package_game
 BASES={
     "1.5.0":("e8c80222287fbaba0fe8551c3921237b1d0af059","1.5","150b"),
     "1.5.1":("72d5d7f54f5a9cc0f75d209b444a89d18e15c459","1.5.1","151c"),
+    "1.6.0":("cb51a686e01da309467fbf61f7df6b15451d4cf4","1.6.0","160a"),
 }
 OLD="evening-breeze.valley.save.6"
 SAVE="evening-breeze.valley.save.7"
@@ -51,7 +53,38 @@ def seed(p):
     }""")
 
 
+def seed_16(p):
+    # 仍由旧页面执行。保留海鹦的第一份海玻璃，船和网各升一级，三站各收一网。
+    raw=seed(p)
+    return p.evaluate("""raw=>{
+      const s=Farm.validate(JSON.parse(raw));
+      s.coins=200;s.bag.wood=6;Ledger.observe(s);
+      if(!Coast.improve(s,'boat',1)||!Coast.improve(s,'net',1))throw Error('旧版船网升级失败');
+      for(let i=0;i<3;i++){
+        const b=Sailing.launch(i);
+        Sailing.steer(b,Sailing.stops[i].lane);
+        for(let j=0;j<600&&!b.arrived;j++)Sailing.sail(b,1/60);
+        if(i&&!Sailing.stamp(s,b))throw Error('旧版航印未保存');
+        if(!Coast.land(s,b,s.day).ok)throw Error('旧版收网失败');
+      }
+      if(!Farm.reserve(s,'pomfret',1)||Warehouse.move(s,'pomfret','in',1)!==1)throw Error('海鲜留菜或保管失败');
+      Haul.manual(s,true);
+      if(!Haul.set(s,'pomfret',3)||!Haul.set(s,'prawn',2))throw Error('旧版手写货单失败');
+      Ledger.observe(s);
+      const saved=JSON.stringify(Farm.validate(JSON.parse(JSON.stringify(s))));
+      localStorage.setItem(Farm.key,saved);
+      return saved;
+    }""",raw)
+
+
 def check_cover(p,raw,new):
+    if json.loads(raw)["v"]==7:
+        assert p.evaluate("Farm.key")==SAVE
+        assert p.evaluate("localStorage.getItem(Farm.key)")==raw
+        assert p.evaluate("localStorage.getItem(Farm.key+'.audio')")=="0"
+        assert p.evaluate("localStorage.getItem(Farm.coastKey)") is None
+        assert p.locator("#enterText").inner_text()=="回到山谷"
+        return
     # 封面只预读旧档。真正进游戏后才建立新版存档。
     assert p.evaluate("Farm.key")==(SAVE if new else OLD)
     assert p.evaluate("key=>localStorage.getItem(key)",OLD)==raw
@@ -89,6 +122,32 @@ def check_state(g,raw,meals=0):
     assert p.evaluate("localStorage.getItem(Farm.coastKey+'.audio')")=="0"
     assert p.evaluate("localStorage.getItem(Farm.key+'.audio')") is None
     assert p.evaluate("s=>Farm.validate(s).v===7",s)
+
+
+def check_16(g,raw,meals=0):
+    p=g.p
+    before=json.loads(raw)
+    p.wait_for_selector("#world:visible")
+    g.until("s.place==='coast'&&s.v===7&&Tide.count(s)===2&&Sailing.count(s)===3")
+    s=g.state()
+    for key in ("name","dog","role","coast","tide","sailing","coins","visited","diary","haul","bag","kept"):
+        assert s[key]==before[key],key
+    assert before["fleet"]==dict(boat=2,net=2,trips=3)
+    assert s["fleet"]==dict(boat=2,net=2,trips=0 if meals else 3)
+    box=before["warehouse"]
+    assert all(box["fresh"][k]==s["bag"][k]>0 for k in SEAFOOD)
+    assert sum(box["fresh"][k] for k in SEAFOOD)==29
+    assert box["stock"]["pomfret"]==s["kept"]["pomfret"]==1
+    assert box["fresh"]["seaGlass"]==1
+    assert s["warehouse"]=={**box,"fresh":{**box["fresh"],"seaGlass":1+meals}}
+    assert s["haul"]["plan"]==dict(pomfret=3,prawn=2)
+    assert s["day"]==2+meals
+    assert s["rare"]["puffin"]==dict(since=1,name="小桔子",food=4-meals,days=1+meals,stock=1+meals)
+    assert p.locator(".music").get_attribute("aria-label")=="开启声音"
+    assert p.evaluate("Farm.key")==SAVE
+    assert p.evaluate("localStorage.getItem(Farm.key+'.audio')")=="0"
+    assert p.evaluate("localStorage.getItem(Farm.coastKey)") is None
+    assert p.evaluate("s=>Farm.validate(s).v===7&&Coast.size(s)===10&&Warehouse.used(s)===31+s.day-2",s)
 
 
 def cached(p,files,scope=None):
@@ -142,9 +201,11 @@ def check_direct(ctx,url,engine,edition,raw):
 
 
 def run(engine,source="1.5.0",drop=False,immediate=False):
-    if drop:
+    if drop and source=="1.5.0":
         source="1.5.1"
     commit,edition,cache=BASES[source]
+    shared=source=="1.6.0"
+    check=check_16 if shared else check_state
     target=package_game.VERSION
     prefix="/s/demo/" if drop else "/Evening-Breeze-Valley/"
     if drop:
@@ -162,12 +223,13 @@ def run(engine,source="1.5.0",drop=False,immediate=False):
         old=published(commit)
         new=package_game.site_files()
     assert MISSING in new and old["sw.js"]!=new["sw.js"]
-    assert ("play.html" in old)==(source=="1.5.1")
+    assert ("play.html" in old)==(source!="1.5.0")
 
     class Site(serve.Game):
         files=old
         broken=False
         failed=0
+        fetched=set()
 
         def do_GET(self):
             path=unquote(urlsplit(self.path).path)
@@ -175,6 +237,8 @@ def run(engine,source="1.5.0",drop=False,immediate=False):
                 name,data="ready.html",b"<!doctype html><title>Upgrade</title>"
             elif path.startswith(prefix):
                 name=path[len(prefix):] or "index.html"
+                if self.files is new and name.startswith("assets/"):
+                    Site.fetched.add(name)
                 if self.broken and name==MISSING:
                     Site.failed+=1
                     return self.send_error(503)
@@ -194,11 +258,18 @@ def run(engine,source="1.5.0",drop=False,immediate=False):
         p=g.p
         wait_cache(p)
         assert p.locator(".edition").inner_text().endswith(edition)
-        assert p.evaluate("Farm.key")==OLD
+        assert p.evaluate("Farm.key")==(SAVE if shared else OLD)
         original=cached(p,old)
         assert original=="evening-breeze-yard-"+cache+"-"+url
-        raw=seed(p)
-        assert json.loads(raw)["v"]==6
+        raw=seed_16(p) if shared else seed(p)
+        assert json.loads(raw)["v"]==(7 if shared else 6)
+        # 只在隔离测试里损坏一张旧缓存图。必须发请求补齐这张图，不能直接信任同名文件。
+        await_bad=p.evaluate("""async ([key,url])=>{
+          const store=await caches.open(key);
+          await store.put(url,new Response('incomplete'));
+          return (await store.match(url)).text();
+        }""",[original,url+MISSING])
+        assert await_bad=="incomplete"
         observer=ctx.new_page()
         observer.goto(host+"ready.html")
         Site.files=new
@@ -214,9 +285,13 @@ def run(engine,source="1.5.0",drop=False,immediate=False):
 
         Site.broken=False
         ctx.set_offline(False)
+        Site.fetched.clear()
         update(observer,url,False)
+        expected={k for k,data in new.items() if k.startswith("assets/") and old.get(k)!=data}|{MISSING}
+        assert Site.fetched==expected,(Site.fetched-expected,expected-Site.fetched)
+        print(engine,"本次需重新下载的素材",len(expected),"份，其余沿用已校验的旧文件",flush=True)
         assert p.locator(".edition").inner_text().endswith(edition)
-        # 150b 没有收录直达页，联网会拿到新页面。151c 缓存了两个入口，旧标签关闭前两者都沿用旧版。
+        # 150b 没有收录直达页。后续版本缓存了两个入口，旧标签关闭前两者都沿用旧版。
         if "play.html" in old:
             ctx.set_offline(True)
             check_direct(ctx,url,engine,edition,raw)
@@ -242,20 +317,32 @@ def run(engine,source="1.5.0",drop=False,immediate=False):
         assert not p.locator('link[rel="stylesheet"]').count() and p.locator("style").count()
         check_cover(p,raw,True)
         installed=cached(p,new)
+        hashes=p.evaluate("""async key=>{
+          const store=await caches.open(key),out={};
+          for(const req of await store.keys()){
+            const digest=await crypto.subtle.digest('SHA-256',await (await store.match(req)).arrayBuffer());
+            out[req.url]=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+          }
+          return out;
+        }""",installed)
+        assert hashes=={url+k:hashlib.sha256(data).hexdigest() for k,data in
+                        {**new,"":new["index.html"]}.items() if k not in ("sw.js",".nojekyll")}
         assert installed!=original
         assert installed==new["sw.js"].decode().split("const version='",1)[1].split("'",1)[0]+url
         check_direct(ctx,url,engine,target,raw)
         print(engine,"已按实际网站清单核对",len(new)-int(".nojekyll" in new),"个离线缓存地址，两个入口均已切换到",target,flush=True)
         g.click("start")
-        check_state(g,raw)
+        check(g,raw)
+        if shared:
+            print(engine,".7 同档保留二级船网、当天 3 网、三种海鲜、预留、保管区、周转区和手写货单",flush=True)
         g.click("context");g.click("rare","sea");g.click("rareCare","puffin");g.page("rareCare")
         assert p.locator("#panel h2").inner_text()=="小桔子"
         g.click("close")
         g.tomorrow()
-        check_state(g,raw,1)
+        check(g,raw,1)
         p.reload(wait_until="load")
         g.click("start")
-        check_state(g,raw,1)
+        check(g,raw,1)
         assert not g.errors,g.errors
         print(engine,source,"→",target,"离线接管、角色与静音、潮池与航印、海鹦口粮 4 → 3、海玻璃 1 → 2 和再次离线重开通过",installed,flush=True)
 
@@ -263,8 +350,11 @@ def run(engine,source="1.5.0",drop=False,immediate=False):
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("engine",nargs="?",default="edge")
-    parser.add_argument("--from-1.5.1",dest="source",action="store_const",const="1.5.1",default="1.5.0",
+    versions=parser.add_mutually_exclusive_group()
+    versions.add_argument("--from-1.5.1",dest="source",action="store_const",const="1.5.1",default="1.5.0",
                         help="从已缓存 play.html 的 1.5.1 升级，默认从 1.5.0 升级")
+    versions.add_argument("--from-1.6.0",dest="source",action="store_const",const="1.6.0",
+                          help="从 1.6.0 升级，验证共用 .7 存档。可与 --drop 同用")
     parser.add_argument("--drop",action="store_true",help="仅在回环地址用本机两份花生壳 ZIP 测试升级")
     parser.add_argument("--immediate",action="store_true",help="激活后直接断网重开，再核对完整缓存")
     args=parser.parse_args()

@@ -61,7 +61,14 @@ const Opening=window.Opening=(()=>{
     document.querySelector('.music').hidden=!ok;
     if(ok&&location.protocol.startsWith('http')&&window.isSecureContext&&'serviceWorker' in navigator){
       // 先让玩家开门。离线包的下载不占用开局请求，也不等待可选原图的 load 事件。
-      setTimeout(()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}),1500);
+      setTimeout(async()=>{
+        try{
+          const mgr=navigator.serviceWorker;
+          await mgr.register('./sw.js');
+          const reg=await mgr.ready;
+          if(reg.scope===new URL('./',location.href).href)reg.active?.postMessage('valley-prepare');
+        }catch{}
+      },1500);
     }
   }
   document.addEventListener('load',e=>{
