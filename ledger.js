@@ -121,7 +121,7 @@
         return '<div class="row">'+item(k)+'<div class="desc">'+Workshop.labels[k]+' · 有 '+Workshop.amount(s,k)+' 份<small>每份 '+prices[k]+' 金币</small>'+
           btn('worksSite','去'+Works.plans[id].name,'sub',id)+'</div>'+btn('orderMaterial',price+' 金币','primary',k,s.coins<price)+'</div>';
       }).join('');
-      show('materialShop','钟楼建材铺 · '+s.coins+' 金币','<p>从山上送来，价格高。急用时补几份就好。买料不占卖货次数。</p>'+
+      show('materialShop','钟楼建材铺 · '+s.coins+' 金币','<p>从山上送来，价格高。急用时补几份就好。买料不占卖货加成。</p>'+
         controls(...[1,5,10].map(n=>btn('materialShop',n+' 份',qty===n?'primary':'soft',n)))+rows+
         controls(btn('works','回工场'),btn('ledger','查账本')),'wide-page');
     }

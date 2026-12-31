@@ -108,7 +108,10 @@
       const left=remain(s,i),wait=left?'还需现实 '+time(left):'工期已到';
       const buttons=plans.map(([n],j)=>btn('crown',(j<done?'✓ ':'')+n,'soft'+(i===j?' active':''),j)).join('');
       const progress=found(s)?'城门已开':Math.min(30,Math.floor(elapsed(s)/day))+' / 30 个现实日 · 离线也算';
-      const lead=top(found(s)?'crown':'palace',found(s)?html(s.ranch.name)+' · 国王城堡':'山坡上的国王城堡',progress);
+      const stage=c.parts.length;
+      const lead=window.Skyline?btn('royalVista','<canvas aria-hidden="true"></canvas><span><b>'+
+        (found(s)?'国王城堡 · 城门已开':stage+' / 6 · '+Skyline.names[stage])+'</b><small>'+progress+
+        '</small></span><em>去湖畔看 ›</em>','royal-vista'):top('palace','山坡上的国王城堡',progress);
       const list=goals(s,i).map(x=>row(...x)).join('');
       const price=Object.entries(bill).map(([k,n])=>'<span class="'+(M.amount(s,k)>=n?'ready':'')+'">'+item(k==='coins'?'coin':k)+M.labels[k]+' '+M.amount(s,k)+' / '+n+'</span>').join('');
       const action=done<i?link('crown','先看看「'+plans[done][0]+'」',done):btn('royalConfirm',i===6?'打开最后一道门':'备好材料，去牧场','primary',i,!eligible(s,i));
@@ -120,6 +123,7 @@
         controls(link('warehouse','去取料'),action))+
         '<p>王城工期从第一次进入这个版本起算。每隔 5 个现实日开放一道工序，晚来可以补建。满 30 日后，条件和材料齐了就能落成。</p>'+
         controls(link('honors','九枚纹章'),link('tiers','修缮册'),link('charter','开拓册')),'wide-page royal-page');
+      window.Skyline?.plate(document.querySelector('.royal-vista canvas'),s);
       if(left&&done===i){
         const current=document.querySelector('.royal-page h3+p');
         const update=()=>{
@@ -135,7 +139,7 @@
     function royalConfirm(id){
       const i=Number(id),s=state();if(!eligible(s,i))return crown();
       if(s.place!=='ranch')return travel('ranch',()=>royalConfirm(id));
-      show('royalConfirm',plans[i][0],'<p>本次用掉'+payText(cost(i))+'。预留食材和仓库里的东西不动。</p>'+
+      show('royalConfirm',plans[i][0],'<p>本次用掉'+payText(cost(i))+'。周转区的材料能直接用，预留食材和保管区的物品不动。</p>'+
         controls(link('crown','再想一想'),btn('royalBuild',i===6?'国王城堡落成':'确认开工','primary',i)));
     }
     function royalBuild(id){
@@ -155,7 +159,9 @@
         controls(btn('royalFeast',party(s)?'和朋友们道别':blocked?'先赴之前的约':'请四位朋友来吃饭','primary','',!party(s)&&!!blocked),
           link('photo','拍一张留念'),link('travel','到城门外去','kingdom')));
     }
-    return {crown,honors,royalBuild,royalConfirm,royalHall,royalColor(id){
+    return {crown,honors,royalBuild,royalConfirm,royalHall,royalVista(){
+      travel('lake',()=>{view();Scene.lookAt(820)});
+    },royalColor(id){
       const s=state();if(!found(s)||!Object.hasOwn(colors,id))return;
       s.crown.trim=id;sync();view();flash('推开窗，听见远处的牛铃。');
     },royalFeast(){

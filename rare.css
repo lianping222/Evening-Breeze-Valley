@@ -9,7 +9,7 @@
 .rare-page .met,.rare-page strong{color:#356b4b}
 .rare-portrait .rare-face,.rare-touch{width:39%;flex:none}
 .rare-portrait .rare-touch .rare-face{width:100%}
-.rare-touch{padding:0;text-align:center}
+.rare-touch{padding:0;text-align:center;flex-direction:column;gap:0}
 .rare-touch small,.rare-page .rare-greeting{color:#356b4b}
 .rare-touch small{margin-top:3px}
 .rare-page input{font:inherit;width:50%;min-height:42px;border:1px solid #c19e65;border-radius:12px;background:#fffdf3;padding:5px 9px;color:#50321d}

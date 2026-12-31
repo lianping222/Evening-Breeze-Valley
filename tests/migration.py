@@ -97,9 +97,20 @@ def seed_13(page):
     }""")
 
 
+def verify_16(page,after):
+    # 较早的版本没有海鲜和周转区。原有背篓、保管区不追扣仓位。
+    assert after["v"]==7 and after["fleet"]==dict(boat=1,net=1,trips=0)
+    assert after["warehouse"]["fresh"]=={}
+    for box in (after["bag"],after["kept"],after["warehouse"]["stock"],after["warehouse"]["carry"]):
+        assert all(box[k]==0 for k in ("pomfret","prawn","blueCrab"))
+    for k in page.evaluate("Rare.ids.map(k=>Rare.animals[k].key)"):
+        assert after["warehouse"]["stock"][k]==0
+    assert page.evaluate("s=>Farm.validate(s).v===7",after)
+
+
 def verify_13(page,legacy,after):
     before=json.loads(legacy)
-    assert before["v"]==4 and after["v"]==6
+    assert before["v"]==4 and after["v"]==7
     assert before["crown"]["seen"]-before["crown"]["start"]==5*86400000
     assert after["crown"]["start"]==before["crown"]["start"]
     assert after["crown"]["parts"]==before["crown"]["parts"]==[0]
@@ -145,7 +156,7 @@ def verify_13(page,legacy,after):
         R.available(s,R.herd(s,'hen')[0])===3&&Works.ready(s)===0&&
         Works.level(s,'lumberyard')===1&&Works.ids.slice(1).every(k=>!Works.level(s,k))&&
         Math.abs(s.works.lumberyard.at-((s.day-1)*1440+s.minute))<3&&
-        Gear.ids.every(k=>Gear.level(s,k)===1)&&Farm.validate(s).v===6;
+        Gear.ids.every(k=>Gear.level(s,k)===1)&&Farm.validate(s).v===7;
     }""",after)
 
 
@@ -195,12 +206,17 @@ def seed_14(page):
 
 def verify_14(page,legacy,after):
     before=json.loads(legacy)
-    assert before["v"]==5 and after["v"]==6
+    assert before["v"]==5 and after["v"]==7
     assert page.evaluate("Farm.millKey==='evening-breeze.valley.save.5'&&localStorage.getItem(Farm.millKey)")==legacy
     assert 359<after["minute"]-before["minute"]<380, "离线两小时，需补算约 360 个谷中分钟"
     assert after["plots"][1]=={"id":"carrot","age":120,"watered":True}
     assert after["crown"]["start"]==before["crown"]["start"]
     assert after["crown"]["seen"]>=before["crown"]["seen"]+7200000
+    seafood=dict.fromkeys(("pomfret","prawn","blueCrab"),0)
+    for box in (before["bag"],before["kept"],before["warehouse"]["stock"],before["warehouse"]["carry"]):
+        box.update(seafood)
+    before["warehouse"]["fresh"]={}
+    before["warehouse"]["stock"].update(dict.fromkeys(page.evaluate("Rare.ids.map(k=>Rare.animals[k].key)"),0))
     for key in ("role","name","dog","day","coins","seeds","hens","bag","kept","granary","warehouse",
                 "ranch","gear","piers","rodDay","garden","works","ledger"):
         assert before[key]==after[key],key
@@ -214,7 +230,7 @@ def verify_14(page,legacy,after):
         Works.ready(s,'lumberyard')===5&&Works.ready(s,'quarry')===1&&
         Math.abs(Works.amount(s,'lumberyard')-minutes*18/1440)<.00001&&
         Math.abs(Works.timeLeft(s,'lumberyard')-(4320-minutes))<.00001&&
-        Sailing.count(s)===0&&Farm.validate(s).v===6;
+        Sailing.count(s)===0&&Farm.validate(s).v===7;
     }""",after)
 
 

@@ -36,7 +36,7 @@
     }).join('')+'</div>';
     const pack=(t,things)=>'<div class="shop-pile">'+t+Object.entries(things).map(([k,n])=>
       '<span>'+item(icon(k))+label(k)+' × '+n+'</span>').join('')+'</div>';
-    const hint=()=>'<div class="shop-hint">手头可用 / 需要的数量。留给厨房和食槽里的那份都不动。</div>';
+    const hint=()=>'<div class="shop-hint">可用 / 所需。周转区的材料可以直接用。保管区、食槽和晚饭留菜都不动。</div>';
     function workshop(){
       const s=state();
       if(s.place!=='ranch')return here(workshop);
@@ -92,11 +92,11 @@
           btn('makeBatch',!free?'已排满':ok?'做一批':'缺原料','primary',key,!ok||!free)+'</div>'+need(s,q.cost)+'</div>';
       }).join('');
       const lead=hand?'手磨慢些，建好风车后，新一批只花三分之一的时间。':
-        id==='windmill'?'面粉进背篓，能带去厨房。饲料装进粮袋，不会整篓卖掉。':'领到的成品可以交订单，或放在成品柜里慢慢卖。';
+        id==='windmill'?'领到的面粉和饲料直接入库。厨房能用面粉，给动物加餐时能用饲料。':'领到的成品直接入库，可以交订单，也能在成品柜里卖。';
       page('shopfront',siteName(s,id),banner(sitePic(s,id),'还能排 '+free+' 批',lead)+
         (!hand?controls(btn('improve','修缮 · '+Tiers.numeral[Tiers.level(s,id)]+' 级','soft',id),btn('tiers','建筑修缮册','sub','street')):'')+
         (id==='windmill'?controls(btn('wheat',item('wheat')+'去种麦子','soft'),btn('bag','看看粮袋','sub')):'')+
-        list+(ready?controls(btn('takeBatch','领走 '+ready+' 批成品','primary',id)):'')+
+        list+(ready?controls(btn('takeBatch','按批入库 · '+ready+' 批待领','primary',id),btn('warehouse','仓库')):'')+
         '<div class="shop-recipes">'+recipes+'</div>'+hint()+
         (id==='windmill'?p('混合饲料能喂家里的鸡和猪，也能给牧场里的小鸡、小猪仔和小鸭加餐。'):'')+
         p('翻手册、出门或者关掉游戏，工坊都会照常开工。')+
@@ -107,18 +107,18 @@
       if(W.start(state(),key))flow('seed',()=>shopfront(W.recipes[key].site),'材料备齐，已经排上了。');
     }
     function takeBatch(id){
-      const pack=W.take(state(),id);
-      if(pack)flow('harvest',()=>shopfront(id),'收好啦。'+words(pack));
-      else flash('台面上的货还没收好，待会儿再试。');
+      const s=state(),pack=W.take(s,id);
+      if(pack)flow('harvest',()=>shopfront(id),words(pack)+'已入库。'+(W.ready(s,id)?'其余的还在台面上。':''));
+      else flash(W.ready(s,id)?'仓库放不下这一批，成品还在台面上。':'还没做好，等会儿再来吧。');
     }
     function shopStore(){
       const s=state(),box=s.workshop.stock;
       const rows=W.products.map(k=>{
         const qty=box[k],price=W.goods[k].sale;
-        return '<div class="shop-line">'+item(k)+'<span><b>'+label(k)+' × '+qty+'</b>'+small('每份 '+price+' 金币')+'</span>'+
-          btn('shopSell','卖 1 份','soft',k,!qty||!Haul.canSell(s))+(qty>1?btn('shopSell','卖完 · '+qty*price,'soft',k+':all',!Haul.canSell(s)):'')+'</div>';
+        return '<div class="shop-line">'+item(k)+'<span><b>'+label(k)+' × '+qty+'</b>'+small('每份底价 '+price+' 金币')+'</span>'+
+          btn('shopSell','卖 1 份 · '+Haul.proceeds(s,price),'soft',k,!qty||!Haul.canSell(s))+(qty>1?btn('shopSell','卖完 · '+Haul.proceeds(s,qty*price),'soft',k+':all',!Haul.canSell(s)):'')+'</div>';
       }).join('');
-      page('shopStore','成品柜',banner('hamper',s.coins+' 金币','手工成品单独存放。在镇上卖掉整篓收成也会留下它们。')+
+      page('shopStore','成品柜',banner('hamper',s.coins+' 金币','周转区的手工成品能在这里直接卖。赶集卖整篓收成也会留下它们。')+
         saleHint(s)+rows+controls(back(),board(),sources()));
     }
     function shopSell(key){

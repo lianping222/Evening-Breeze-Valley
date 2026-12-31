@@ -73,6 +73,8 @@ test('鸭蛋与鸡蛋分开，羊驼绒和羊毛共用仓库。加餐每天一�
 
 test('每窝五级可领养十只，额外保留常住动物。离开一年存三轮，收取后重新按生产间隔计算',()=>{
   const s=rich();
+  // 六窝一起收 180 份，再接次日的奶和蛋。
+  assert.ok(Warehouse.upgrade(s));assert.equal(Warehouse.capacity(s),240);
   for(const k of [...R.ids].reverse()){
     for(let n=1;n<=5;n++){
       assert.ok(R.upgrade(s,k));assert.equal(R.capacity(s,k),2*n);
@@ -177,6 +179,8 @@ for(const target of [2,6,10])test('从头养到每窝 '+target+' 只，工场供
   assert.ok(R.upgrade(s,'hen'));assert.ok(R.adopt(s,'hen'));
   const produced={wood:0,stone:0,brick:0,beam:0};
   for(let i=0;i<180;i++){
+    // 把上一批收成取出来准备赶集，按实际成本逐步扩仓。
+    if(Warehouse.free(s)<60)Warehouse.bulk(s,'all','out');
     visit('ranch');F.collect(s);F.dig(s);
     visit('yard');
     for(const [j,p] of s.plots.entries())if(F.ripe(p))F.tend(s,j);
@@ -185,6 +189,7 @@ for(const target of [2,6,10])test('从头养到每窝 '+target+' 只，工场供
       for(const item of L.finds(s))L.gather(s,item.key);
     }
     visit('works');
+    if(Warehouse.free(s)<30)Warehouse.bulk(s,'all','out');
     const batch=Works.collect(s);
     if(batch)for(const [k,n] of Object.entries(batch))produced[k]+=n;
     for(const id of Works.ids)if(!Works.level(s,id))Works.build(s,id);
@@ -192,6 +197,7 @@ for(const target of [2,6,10])test('从头养到每窝 '+target+' 只，工场供
       if(Works.level(s,id)<2)Works.build(s,id);
     }
     // 用真实货单装车，给下一轮投产、扩建和种菜留下余量。
+    if(Warehouse.level(s)<3)Warehouse.upgrade(s);
     if(Haul.level(s)<3)Haul.upgrade(s);
     Haul.manual(s,true);
     let space=Haul.capacity(s);

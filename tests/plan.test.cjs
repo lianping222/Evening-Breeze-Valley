@@ -61,8 +61,8 @@ test('所有建筑从未建到四级都能规划，共用的房子、前置等�
   for(const k of ['tier-windmill-4','tier-windmill-2','castle-windmill','haul-4','haul-3'])P.addPlan(s,k);
   const all=P.total(s);
   assert.equal(all.steps.length,7);
-  assert.equal(all.cost.coins,115+125+375+915+30+108+295);
-  assert.equal(all.cost.wood,9+4+9+18+3+8+16);
+  assert.equal(all.cost.coins,115+125+375+915+68+108+295);
+  assert.equal(all.cost.wood,9+4+9+18+6+8+16);
   assert.equal(all.cost.wheat,12);
   assert.deepEqual(P.total(copy(s)),all);
 });
@@ -180,4 +180,19 @@ test('雇期结束恢复单倍。用真实生产复核预测时刻，仓满停�
   assert.ok(Works.collect(s,'lumberyard'));F.advance(s,full.minutes);
   assert.equal(Works.ready(s,'lumberyard'),10);assert.equal(P.estimate(s,'tier-cottage-4').minutes,0);
   assert.deepEqual(copy(s),s);
+});
+
+test('满仓暂停后计划保留双倍工时，按现在领料估算，暂停时间不计入完成所需的生产时间',()=>{
+  let s=make();s.coins=6000;F.travel(s,'works',700,640);
+  for(const k of ['stone','brick','beam'])s.ranch.stock[k]=200;
+  assert.ok(P.addPlan(s,'tier-cottage-4'));assert.ok(Works.hire(s,'lumberyard',3));
+  F.advance(s,2160);const first=P.estimate(s);
+  assert.equal(first.minutes,10*1440/14);assert.equal(first.rows[0].left,2160);
+  assert.ok(first.rows[0].paused);assert.equal(first.hire,null);
+  F.advance(s,1440*9);s=copy(s);
+  const delayed=P.estimate(s);
+  assert.equal(delayed.minutes,first.minutes);assert.equal(delayed.rows[0].left,2160);
+  assert.deepEqual(Works.collect(s,'lumberyard'),{wood:21});assert.ok(!P.estimate(s).rows[0].paused);
+  F.advance(s,delayed.minutes);assert.equal(Works.ready(s,'lumberyard'),10);
+  assert.equal(P.estimate(s).minutes,0);assert.equal(s.coins,5955);assert.deepEqual(copy(s),s);
 });

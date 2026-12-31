@@ -14,7 +14,7 @@ def play(g):
 
     g.fixture("""s.coins=10000;s.bag.wood=200;s.kept.wood=2;s.harvests=50;
         for(const k of Ranch.resources)s.ranch.stock[k]=200;
-        s.yardPlots=6;s.cleared=4;s.full=2;
+        Warehouse.upgrade(s);s.yardPlots=6;s.cleared=4;s.full=2;
         s.plots=s.plots.map((_,i)=>({id:Farm.crops[i%5],age:0,watered:false}));""")
     before=g.state()
     open_box()
@@ -41,8 +41,10 @@ def play(g):
     receipt=p.inner_text(".gear-result")
     assert "小院 6 畦" in receipt and "屋后 4 畦" in receipt
     after=g.state()
-    assert sum(after["bag"][k] for k in ("tomato","carrot","cabbage","strawberry","maize"))==22
-    for key in ("terrace","wheat","kept","warehouse"):
+    assert sum(after["bag"][k] for k in ("tomato","carrot","cabbage","strawberry","maize"))==102
+    assert sum(after["warehouse"]["fresh"].values())==102
+    assert before["warehouse"]["stock"]==after["warehouse"]["stock"]
+    for key in ("terrace","wheat","kept"):
         assert before[key]==after[key],key
     c("gear","rod")
     for n in [1,2,3]:upgrade("rod",n)

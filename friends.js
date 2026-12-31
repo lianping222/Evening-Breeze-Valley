@@ -10,7 +10,7 @@
   const waiting=s=>F.friends.find(k=>s.visits[k]&&s.day>=s.visits[k]&&s.guest!==k);
   const visitor=s=>!window.Garden?.party(s)&&s.minute>=360&&s.minute<720?
     F.friends.find(k=>s.visits[k]&&s.day>=s.visits[k]&&s.guest!==k&&!(k==='angler'&&together(s)))||'':'';
-  const bridgeTime=s=>s.minute>=1185||s.minute<300;
+  const bridgeTime=s=>F.inHours(s,'bridge');
   const festival=s=>!!s.festivalDay&&bridgeTime(s)&&
     (s.festivalDay===s.day||s.minute<300&&s.festivalDay===s.day-1);
   // 午夜后还可以接着看灯。只在真实经过清晨五点时散场，离线跨过几天也一样。

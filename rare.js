@@ -1,7 +1,7 @@
 // 稀有伙伴的两条成长线。粮放入食槽时扣除，跨过午夜只消耗槽里的整份日粮。
 (() => {
   'use strict';
-  const F=window.Farm,limit=100000000,capacity=7;
+  const F=window.Farm,capacity=7;
   const animals={
     rabbit:{name:'安哥拉长毛兔',nick:'雪球',side:'land',food:'carrot',qty:1,cost:6,product:'雪绒毛',key:'fluff',price:10,icon:'hare',
       fact:'它轻轻蹭过篱笆，木梳上留下一团软绒。'},
@@ -30,11 +30,11 @@
     const a=s.rare;
     switch(k){
       case 'rabbit':return [['收菜',s.harvests,1]];
-      case 'quail':return [['长毛兔吃饱',a.rabbit.days,3],['收菜',s.harvests,5]];
-      case 'peacock':return [['鹌鹑吃饱',a.quail.days,7],['收菜',s.harvests,20]];
+      case 'quail':return [['长毛兔已吃',a.rabbit.days,3,'餐'],['收菜',s.harvests,5]];
+      case 'peacock':return [['鹌鹑已吃',a.quail.days,7,'餐'],['收菜',s.harvests,20]];
       case 'puffin':return [['发现潮池图鉴',Tide.count(s),1]];
-      case 'otter':return [['海鹦吃饱',a.puffin.days,3],['收集航印',Sailing.count(s),1]];
-      case 'seal':return [['海獭吃饱',a.otter.days,7],['收集航印',Sailing.count(s),3],['发现潮池图鉴',Tide.count(s),8]];
+      case 'otter':return [['海鹦已吃',a.puffin.days,3,'餐'],['收集航印',Sailing.count(s),1]];
+      case 'seal':return [['海獭已吃',a.otter.days,7,'餐'],['收集航印',Sailing.count(s),3],['发现潮池图鉴',Tide.count(s),8]];
     }
   }
   const ready=(s,k)=>ids.includes(k)&&criteria(s,k).every(([,n,t])=>n>=t);
@@ -75,19 +75,20 @@
   }
   function morning(s,n){
     if(!Number.isSafeInteger(n)||n<1)return;
-    for(const k of ids){
-      const a=s.rare[k];
-      const meals=Math.min(n,a.food);
-      if(!a.since||!meals)continue;
-      a.food-=meals;a.days+=meals;a.stock+=meals;
+    // 食槽上限为七餐。按进食先后分配仓位，离线多日与每天回来结果一致。
+    for(let day=0;day<Math.min(n,capacity);day++)for(const k of ids){
+      const a=s.rare[k],pack={[animals[k].key]:1};
+      if(!a.since||!a.food)continue;
+      a.food--;a.days++;a.stock++;
+      if(window.Warehouse?.room(s,pack))Warehouse.received(s,pack);
     }
   }
   function sell(s,k){
-    if(!ids.includes(k)||!window.Haul?.canSell(s))return 0;
-    const p=s.rare[k],q=animals[k],n=p.stock,v=q.price*n;
-    if(!n||!allowed(s.coins+v,limit)||!allowed(s.sold+v,limit)||!window.Haul.sold(s))return 0;
-    p.stock=0;s.coins+=v;s.sold+=v;
-    window.Ledger?.sale(s,q.key,n,v);return v;
+    if(!ids.includes(k)||!s.rare[k].stock)return 0;
+    const p=s.rare[k],q=animals[k],n=p.stock;
+    return F.settleSale(s,q.price*n,{[q.key]:n},()=>{
+      window.Warehouse?.consume(s,q.key,n);p.stock=0;
+    });
   }
   // 画面与路牌共用 1600 × 900 坐标。每只伙伴只在自己的家出现，缺粮也照常留在这里。
   // 图集裁框、落脚点和显示宽度。海獭漂在水面，点击范围覆盖浪头的起伏。
@@ -148,21 +149,25 @@
     const {btn,show,html,controls,flash,sync}=ui;
     let side='land';
     const face=k=>'<div class="rare-face face-'+k+'" role="img" aria-label="'+animals[k].name+'"></div>';
-    const ration=q=>F.data[q.food].name+' × '+q.qty;
+    const ration=q=>'<small>每餐用'+F.data[q.food].name+' × '+q.qty+'，得'+q.product+' × 1</small>';
+    const nextMeal=s=>'<small>谷里午夜开饭，现实中还要 <span data-next-meal>'+F.realTime(1440-s.minute)+'</span></small>';
+    const progress=([text,n,t,unit])=>text+' '+Math.min(t,n)+' / '+t+(unit?' '+unit:'');
     function rare(to){
       const s=state();
       if(sides.includes(to))side=to;
       const tabs='<div class="tabs">'+sides.map((k,i)=>btn('rare',(i?'海岸':'陆地')+'　'+count(s,k)+' / 3',k===side?'on':'',k)).join('')+'</div>';
       const cards=group(side).map(k=>{
         const p=s.rare[k],q=animals[k],ok=ready(s,k);
-        const goal=criteria(s,k).map(([text,n,t])=>'<small class="'+(n>=t?'met':'')+'">'+(n>=t?'✓ ':'')+text+' '+Math.min(t,n)+' / '+t+(text.includes('吃饱')?' 天':'')+'</small>').join('');
-        const note=p.since?'<small>'+level(p.days)+' · 已喂养 '+p.days+' 天</small><small>'+(p.food?'存粮够吃 '+p.food+' 天':'食槽空了 · 暂停产出')+'</small><strong>'+q.product+' × '+p.stock+'</strong>':goal;
-        return '<article>'+face(k)+'<div><b>'+(p.since?html(p.name)+' · ':'')+q.name+'</b>'+note+
-          '<small>每天用'+ration(q)+'，得'+q.product+' × 1</small></div>'+
+        const goal=criteria(s,k).map(row=>{
+          const met=row[1]>=row[2];
+          return '<small class="'+(met?'met':'')+'">'+(met?'✓ ':'')+progress(row)+'</small>';
+        }).join('');
+        const note=p.since?'<small>'+level(p.days)+' · 已吃 '+p.days+' 餐</small><small>'+(p.food?'还剩 '+p.food+' 餐':'食槽空了，先歇一歇')+'</small><strong>'+q.product+' × '+p.stock+'</strong>':goal;
+        return '<article>'+face(k)+'<div><b>'+(p.since?html(p.name)+' · ':'')+q.name+'</b>'+note+ration(q)+'</div>'+
           btn('rareCare',p.since?'照料':ok?'领养':'看看',ok?'primary':'soft',k)+'</article>';
       }).join('');
-      show('rare','稀有伙伴',tabs+'<div class="rare-group">'+cards+'</div>'+
-        '<p>谷里每天午夜吃一份，吃饱才有产物。缺粮时只休息，亲密度和已有产物都会保留。</p>'+
+      show('rare','稀有伙伴',tabs+nextMeal(s)+'<div class="rare-group">'+cards+'</div>'+
+        '<p>每隔现实 8 小时吃一餐。没粮时伙伴会休息，亲密度和已有产物都会保留。</p>'+
         controls(side==='sea'?btn('coast','去海边'):btn('travel','去菜地','soft','yard'),btn('friends','伙伴和邻居')),'wide-page rare-page');
     }
     function rareCare(k){
@@ -170,27 +175,28 @@
       const s=state(),p=s.rare[k],q=animals[k],owned=p.since>0;
       side=q.side;
       const picture=owned?btn('rarePet',face(k)+'<small>摸摸它</small>','rare-touch',k):face(k);
-      const summary='<div class="rare-portrait">'+picture+'<div><b>'+q.name+'</b><small class="rare-line" aria-live="polite">'+q.fact+'</small>'+
-        '<small>每天用'+ration(q)+'，得'+q.product+' × 1</small></div></div>';
+      const summary='<div class="rare-portrait" data-rare-id="'+k+'">'+picture+'<div><b>'+q.name+'</b><small class="rare-line" aria-live="polite">'+q.fact+'</small>'+
+        ration(q)+'</div></div>';
       let body;
       if(!owned){
-        const goal=criteria(s,k).map(([text,n,t])=>text+' '+Math.min(t,n)+' / '+t+(text.includes('吃饱')?' 天':'')).join('　');
+        const goal=criteria(s,k).map(progress).join('　');
         body='<p>'+goal+'</p>'+(ready(s,k)?
           '<label>给它取个名字 <input id="rareName" maxlength="10" value="'+q.nick+'"></label>'+controls(btn('rareAdopt','免费领养','primary',k)):
           controls(side==='land'?btn('travel','去菜地','soft','yard'):btn('coast','去看海吧')));
       }else{
-        const left=capacity-p.food,have=F.available(s,q.food),days=Math.min(left,Math.floor(have/q.qty)),buy=Math.min(left,Math.floor(s.coins/q.cost));
+        const left=capacity-p.food,have=F.available(s,q.food),meals=Math.min(left,Math.floor(have/q.qty)),buy=Math.min(left,Math.floor(s.coins/q.cost));
         const pack=(id,label,n,cls)=>btn(id,label,cls,k+'-'+n,!n);
-        body='<div class="rare-status"><b>'+level(p.days)+'</b>　相识于第 '+p.since+' 天 · 已喂养 '+p.days+' 天'+
-          '<div class="rare-days" aria-label="存粮 '+p.food+' 天">'+Array.from({length:capacity},(_,i)=>'<i class="'+(i<p.food?'filled':'')+'"></i>').join('')+'</div>'+
-          (p.food?'够吃 '+p.food+' 个谷中日 · 每天午夜吃一份':'暂时没有产出。加粮后从下个午夜开始。')+'</div>'+
+        const portion=n=>'放 '+n+' 餐'+(q.qty>1?' · '+n*q.qty+' 份':'');
+        body='<div class="rare-status"><b>'+level(p.days)+'</b>　相识于第 '+p.since+' 天 · 已吃 '+p.days+' 餐'+
+          '<div class="rare-days" aria-hidden="true">'+Array.from({length:capacity},(_,i)=>'<i class="'+(i<p.food?'filled':'')+'"></i>').join('')+'</div>'+
+          (p.food?'还剩 '+p.food+' 餐'+(left?'':' · 食槽已满'):'食槽空了，先歇一歇。')+nextMeal(s)+'</div>'+
           (left?'<p>可用'+F.data[q.food].name+' '+have+' 份，已扣除预留。手上有 '+s.coins+' 金币。</p>'+
-          controls(pack('rareFeed','放 1 天粮',days?1:0,'primary'),days>1?pack('rareFeed','放 '+days+' 天粮',days,'soft'):'')+
-          controls(pack('rareBuy','买 1 天粮 · '+q.cost+' 金币',buy?1:0,'soft'),buy>1?pack('rareBuy','买 '+buy+' 天 · '+buy*q.cost+' 金币',buy,'soft'):''):
-          '<p>食槽已满，够吃 7 个谷中日。</p>')+
-          '<div class="rare-sale">'+q.product+' × '+p.stock+' · 每份 '+q.price+' 金币'+
-          (p.stock?controls(btn('rareSell','全卖 · '+p.stock*q.price+' 金币','primary',k,!Haul.canSell(s)))+
-            '<small>这次算一笔，今天还可卖 '+Haul.left(s)+' 笔。</small>':'')+'</div>';
+          controls(pack('rareFeed',portion(1),meals?1:0,'primary'),meals>1?pack('rareFeed',portion(meals),meals,'soft'):'')+
+          controls(pack('rareBuy','买 1 餐 · '+q.cost+' 金币',buy?1:0,'soft'),buy>1?pack('rareBuy','买 '+buy+' 餐 · '+buy*q.cost+' 金币',buy,'soft'):''):'')+
+          '<div class="rare-sale">'+q.product+' × '+p.stock+' · 每份底价 '+q.price+' 金币'+
+          (p.stock?'<small>周转区 '+Warehouse.fresh(s,q.key)+' 份，伙伴身边 '+(p.stock-Warehouse.fresh(s,q.key))+' 份。仓满时留在这里。</small>':'')+
+          (p.stock?controls(btn('rareSell','全卖 · '+Haul.proceeds(s,p.stock*q.price)+' 金币','primary',k,!Haul.canSell(s)))+
+            '<small>'+(Haul.left(s)?'今日还剩 '+Haul.left(s)+' 笔加成，这笔多得 '+Haul.bonus(s,p.stock*q.price)+' 金币。':'今天的加成已用完，按原价卖。')+'</small>':'')+'</div>';
       }
       show('rareCare',owned?p.name:'认识新伙伴',summary+body+controls(btn('rare','回伙伴册','sub',side)),'rare-page');
     }
@@ -199,7 +205,7 @@
     }
     function fill(id,buy){
       const [k,n]=id.split('-');
-      if(feed(state(),k,+n,buy))done(k,'添了 '+n+' 天的粮。');
+      if(feed(state(),k,+n,buy))done(k,'添了 '+n+' 餐的粮。');
       else rareCare(k);
     }
     return {rare,rareCare,rarePet(k){
@@ -214,8 +220,9 @@
       if(adopt(state(),k,ui.$('#rareName')?.value))done(k,'记得给新伙伴添粮。');
     },rareFeed:id=>fill(id,false),rareBuy:id=>fill(id,true),rareSell(k){
       const n=sell(state(),k);
-      if(n)done(k,'收到 '+n+' 枚金币。');else flash('今天暂时不能再卖了。');
+      if(n)done(k,'收到 '+n+' 枚金币。');else flash('这笔没卖成，产物还在。');
     }};
   }
   window.Rare={animals,ids,point,paint,hit,loaded,create,restore,ready,adopt,feed,morning,sell,count,headline,actions};
+  window.Warehouse?.registerRare(window.Rare);
 })();

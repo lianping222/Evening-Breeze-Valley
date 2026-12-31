@@ -29,6 +29,21 @@ test('圈舍、仓库、运具可以随时改选。挑选、放下和做完心�
   assert.equal(s.hopes.key,'shop-fountain');assert.equal(H.today(s).length,0);verify(s);
 });
 
+test('大背篓只要求一项经历，计划只领保管区缺口，周转木料已经算在可用量里',()=>{
+  for(const [harvests,sold] of [[12,0],[0,240]]){
+    const s=make();s.coins=68;s.bag.wood=6;
+    assert.equal(Box.move(s,'wood','in',2),2);Box.received(s,{wood:4});
+    assert.ok(H.choose(s,'haul-2'));
+    const plan=H.progress(s);
+    assert.equal(plan.req.length,1);assert.equal(plan.take,2);assert.equal(plan.ready,false);
+    assert.equal(H.total(s).items.find(q=>q.id==='wood').stock,2);
+    assert.equal(H.withdraw(s),2);assert.equal(Box.fresh(s,'wood'),4);assert.equal(H.withdraw(s),0);
+    assert.equal(H.progress(s).ready,false);
+    Object.assign(s,{harvests,sold});
+    assert.equal(H.progress(s).ready,true);assert.ok(Haul.upgrade(s));assert.ok(H.observe(s));verify(s);
+  }
+});
+
 test('只领当前缺口，仓库有余量、预留有晚饭，自动整理不会把刚领到的材料送回去',()=>{
   const s=make();s.coins=30;s.bag.wood=9;s.bag.carrot=6;
   F.reserve(s,'wood',2);F.reserve(s,'carrot',1);Box.setAuto(s,20);

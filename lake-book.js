@@ -14,7 +14,7 @@
   const take=['钉好木栏','摆上长桌','挂好矮灯','系上彩旗'];
   const completed=['留了一截旧木头','趁热，坐下吃','灯离水面三尺','旗尾的小爪印'];
   const objects=['木栏','长桌','矮灯','彩旗'];
-  const methodLabel=['用背篓里的材料','聊起旧日子','带金毛走一趟'];
+  const methodLabel=['用现有的材料','聊起旧日子','带金毛走一趟'];
   const seasonsView=['','-autumn','-winter','-spring'];
   const p=x=>'<p>'+x+'</p>';
   const mark=(shape,body)=>'<svg aria-hidden="true" viewBox="'+shape+'" fill="none" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>';
@@ -96,7 +96,7 @@
           controls(btn('travel',angler?'去钓台':'去院子','soft',angler?'brook':'yard'))+
           caption('湖边 20:30 起可以邀约。离开场还有'+F.realTime(F.until(s,1230))+'。');
       }
-      if(block==='daylight')return p('晚会从谷里 20:30 开到次日 05:00。离开场还有'+F.realTime(F.until(s,1230))+'。')+
+      if(block==='daylight')return p('晚会从谷里 20:30 开到次日 05:00。<br>本地时间 · <span data-hours="lake">'+F.localWindow(s,'lake')+'</span>')+
         controls(btn('lake','再看看时间','soft'),btn('travel','去溪桥钓鱼','soft','brook'));
       return controls(btn('lakeParty','邀请大家来晚会','primary'))+
         caption('离开星镜湖或到了清晨五点，大家就各自回家。');
@@ -118,7 +118,7 @@
       const place=['wood','yard','brook','meadow'][i];
       const text=bring?quantity(s,i)+'。'+hints[i]+'留给晚饭的那份不算在内。':
         task.memory+'，或者和'+name(s,i)+'成了熟人，就能一起回忆这件事。以前做过的也算。';
-      show('lakeHint',bring?'背篓里的材料':'聊起旧日子',p(text)+p('还没准备好也没关系。'+task.hint)+
+      show('lakeHint',bring?'可以带去的材料':'聊起旧日子',p(text)+p('还没准备好也没关系。'+task.hint)+
           controls(bring?btn('travel','去'+nearby(place),'soft',place):btn('friend','去找'+name(s,i),'soft',task.who),
           i===3&&!bring?btn('stargaze','去观星'):'',back()),'lake-page');
     }
@@ -132,7 +132,7 @@
         const [,,,title,text,items]=point;
         const picks=items.map(id=>thumb('lakeTrace',key+'-'+id,item(id),F.data[id]?.name||({pan:'铁锅',axe:'斧头',rod:'钓竿',grain:'饲料',float:'浮漂',boot:'旧雨靴',lure:'拟饵',deer:'小鹿',chick:'小鸡',hare:'野兔'})[id])).join('');
         show('lakeClue',title,caption(nearby(place)+' · 第 '+(j+1)+' 处 / 共 2 处')+p(text)+
-          '<div class="lake-choose lake-clue">'+picks+'</div>'+caption('点一下你想看的东西。不用拿出背篓里的物品。')+
+          '<div class="lake-choose lake-clue">'+picks+'</div>'+caption('点一下你想看的东西，不用带材料。')+
           controls(back(),btn('close','在这儿走走','sub')),'wide-page lake-page');
       }));
     }
@@ -166,7 +166,7 @@
       if(!names[i][selected])return;
       const choices=names[i].map((label,j)=>thumb('lakeCraft',i+'-'+method+'-'+j,sample(i,j),label,'',selected===j)).join('');
       const act=change?'换成这一款':take[i];
-      const info=change?'以后还可以再换。不花钱，也不用带材料。':method==='bring'?'这次从背篓里拿出 '+quantity(s,i,false)+'，给晚饭留的那份不动。':
+      const info=change?'以后还可以再换。不花钱，也不用带材料。':method==='bring'?'这次带上 '+quantity(s,i,false)+'，保管区和晚饭留菜不动。':
         methodLabel[L.methods.indexOf(method)]+'。不花钱，不用带材料。';
       show('lakeCraft',tasks[i],p(['挑一罐木蜡油，给新木板刷一层。','薇拉到门口了。第一盘，想端什么给她？','灯罩有三种颜色。挑一盏，天黑时就能看见它。','挑三块喜欢的布，把爪印缝在末尾。'][i])+
         '<div class="lake-choose lake-clue lake-sample part-'+i+'">'+choices+'</div>'+caption(info)+

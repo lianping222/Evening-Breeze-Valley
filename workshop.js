@@ -141,14 +141,15 @@
     if(!cost||!Object.entries(cost).every(([k,n])=>Object.hasOwn(labels,k)&&valid(n)&&n>0)||!afford(s,cost))return false;
     for(const [k,n] of Object.entries(cost)){
       if(k==='coins')s.coins-=n;
-      else if(k==='grain')s.granary.stock-=n;
-      else if(k==='wheat')s.wheat.grain-=n;
-      else if(products.includes(k))s.workshop.stock[k]-=n;
-      else if(T.ids.includes(k))s.terrace.stock[k]-=n;
-      else if(R.resources.includes(k)){
-        const part=Math.min(n,s.ranch.stock[k]);s.ranch.stock[k]-=part;
-        if(k==='wool')s.pasture.wool-=n-part;
-      }else F.take(s,k,n);
+      else if(R.resources.includes(k))R.spendResource(s,k,n);
+      else if(F.ids.includes(k))F.take(s,k,n);
+      else{
+        if(k==='grain')s.granary.stock-=n;
+        else if(k==='wheat')s.wheat.grain-=n;
+        else if(products.includes(k))s.workshop.stock[k]-=n;
+        else if(T.ids.includes(k))s.terrace.stock[k]-=n;
+        window.Warehouse?.consume(s,k,n);
+      }
     }
     return true;
   }
@@ -183,19 +184,24 @@
   }
   function take(s,id){
     if(!here(s)||!stations.includes(id))return false;
-    const n=ready(s,id),list=s.workshop.jobs[id],pack={};
-    if(!n)return false;
-    for(const j of list.slice(0,n)){
-      for(const [k,v] of Object.entries(recipes[j.key].out))pack[k]=(pack[k]||0)+v;
+    const list=s.workshop.jobs[id];
+    let n=0,pack={};
+    // 按开工顺序领完整批次。下一批放不下，留在台面上，不改工期也不重复扣料。
+    for(const j of list.slice(0,ready(s,id))){
+      const next={...pack};
+      for(const [k,v] of Object.entries(recipes[j.key].out))next[k]=(next[k]||0)+v;
+      if(window.Warehouse&&!window.Warehouse.room(s,next))break;
+      pack=next;n++;
     }
-    if(!fits(s,pack))return false;
-    add(s,pack);list.splice(0,n);window.Ledger?.harvest(s,pack);return pack;
+    if(!n||!fits(s,pack))return false;
+    add(s,pack);window.Warehouse?.received(s,pack);
+    list.splice(0,n);window.Ledger?.harvest(s,pack);return pack;
   }
   function sell(s,id,n=1){
     if(!here(s)||!products.includes(id)||!n||!valid(n,s.workshop.stock[id]))return 0;
-    const v=n*goods[id].sale;
-    if(!valid(s.coins+v)||!valid(s.sold+v)||window.Haul&&!window.Haul.canSell(s))return 0;
-    s.workshop.stock[id]-=n;s.coins+=v;s.sold+=v;window.Haul?.sold(s);window.Ledger?.sale(s,id,n,v);return v;
+    return F.settleSale(s,n*goods[id].sale,{[id]:n},()=>{
+      s.workshop.stock[id]-=n;window.Warehouse?.consume(s,id,n);
+    });
   }
   const possible=(s,key)=>orderIds.includes(key)&&s.workshop.last[key]!==s.day&&
     afford(s,orders[key].cost)&&fits(s,orders[key].reward);

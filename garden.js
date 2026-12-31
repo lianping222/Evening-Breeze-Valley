@@ -104,7 +104,9 @@
     if(s.place!=='garden'||on&&(!guestsFree(s)||!s.garden.first&&!s.garden.layout.includes('feast')))return false;
     if(on&&!party(s)){
       F.note(s,'老乔抱来一只茶壶，大家在树下坐了好久。');
-      if(s.garden.pages.feast>=2&&s.garden.layout.includes('feast')&&F.addOnce(s.finds,'gardenHoney'))s.bag.honey++;
+      if(s.garden.pages.feast>=2&&s.garden.layout.includes('feast')&&(!window.Warehouse||Warehouse.room(s,{honey:1}))&&F.addOnce(s.finds,'gardenHoney')){
+        s.bag.honey++;window.Warehouse?.received(s,{honey:1});
+      }
     }
     s.garden.host=on?s.day:0;
     return true;
@@ -121,14 +123,16 @@
   }
   function apple(s,share){
     if(s.place!=='garden'||!s.garden.first||age(s)<fruitAge||s.garden.lastApple===s.day)return false;
+    const pack={apple:share?1:2};
+    if(window.Warehouse&&!Warehouse.room(s,pack))return false;
     const g=s.garden;
     if(!g.fruit)g.fruit=s.day;
     g.lastApple=s.day;
-    s.bag.apple+=share?1:2;
+    s.bag.apple+=pack.apple;window.Warehouse?.received(s,pack);
     if(share){
       const id=F.friends[(s.day-g.fruit)%4];
       s.bonds[id]++;
-      F.note(s,'把一颗熟苹果留给'+F.friend(s,id)+'，另一颗装进背篓。');
+      F.note(s,'把一颗熟苹果留给'+F.friend(s,id)+'，另一颗收进仓库。');
     }
     F.record(s,'gardenFruit','小时候只有一掌高的树，结出了第一对苹果。');
     return true;
@@ -201,14 +205,15 @@
     if(s.place!=='garden'||!s.garden.layout.includes(id))return false;
     const extra=s.garden.pages[id]>1;
     if(id==='border'){
+      if(window.Warehouse&&!Warehouse.room(s,{daisies:1}))return false;
       if(!F.addOnce(s.finds,'gardenFlower'))return false;
-      s.bag.daisies++;
+      s.bag.daisies++;window.Warehouse?.received(s,{daisies:1});
       if(extra)s.seeds[F.crops[F.season(s.day)]]++;
       return true;
     }
     if(id==='springPool'){
-      const fresh=extra&&F.addOnce(s.finds,'gardenMint');
-      if(fresh)s.bag.mint++;
+      const fresh=extra&&(!window.Warehouse||Warehouse.room(s,{mint:1}))&&F.addOnce(s.finds,'gardenMint');
+      if(fresh){s.bag.mint++;window.Warehouse?.received(s,{mint:1})}
       let n=0;
       for(const p of s.plots)if(p&&!p.watered&&!F.ripe(p)){p.watered=true;n++}
       return {fresh,n};

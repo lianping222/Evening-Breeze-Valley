@@ -31,7 +31,7 @@ FILES = (
     "rare.js", "rare.css", "coast.js", "coast.css", "tide.js", "tide.css", "sailing.js", "sailing.css", "hunting.js", "hunting.css",
     "works.js", "works.css", "ledger.js", "gear.js", "gear.css",
     "hopes.css", "tiers.js", "tiers-book.js", "tiers.css", "caravan.js", "caravan.css", "puzzle.js",
-    "puzzle.css", "crown.js", "yearbook.js", "yearbook.css", "homecoming.js", "homecoming.css",
+    "puzzle.css", "crown.js", "skyline.js", "yearbook.js", "yearbook.css", "homecoming.js", "homecoming.css",
     "requests.js", "trail.js", "trail.css", "lake-book.js", "ranch-book.js", "terrace-book.js",
     "workshop-book.js", "lake.css", "ranch.css", "terrace.css", "workshop.css", "stargaze.css",
     "postcard.css", "reunion.css", "countryside.css", "manifest.webmanifest", "assets/icon.png",

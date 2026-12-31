@@ -16,6 +16,7 @@ function create(ui){
   const small=(label)=>'<small>'+label+'</small>';
   const strip=(pic,title,body)=>'<div class="strip">'+item(pic)+'<div><b>'+title+'</b>'+small(body)+'</div></div>';
   const note=body=>'<div class="note">'+body+'</div>';
+  const localWindow=(key,round=0)=>'<span data-hours="'+key+'" data-round="'+round+'">'+F.localWindow(s,key,Date.now(),round)+'</span>';
   const tile=(act,k,pic,label,muted='',cls='')=>btn(act,item(pic)+'<span>'+label+(muted?small(muted):'')+'</span>','tile '+cls,k);
   const nextAt=(place,act)=>{if(s.place===place)act();else travel(place,act)};
   const avatar=(id)=>'<canvas class="neighbor" data-character="'+R.kind(s,id)+'"></canvas>';
@@ -35,6 +36,61 @@ function create(ui){
     const addresses=F.places.filter(k=>Crown.found(s)||!['kingdom','throne'].includes(k)).map(k=>tile('travel',k,W.places[k].icon,title(k),k===s.place?'你在这里':'')).join('');
     show('map','晚风谷','<div class="county">'+pins+'</div>'+line+'<div class="map-list">'+addresses+'</div>','atlas-page');
   }
+  // 上方地名按想做的事指路。只走已有地点和动作，不自动收取、出售或花钱。
+  const stops={
+    garden:['花园赏花','blossom','山坡花园'],yard:['照看菜地','tomato','我的小院'],ranch:['去鸡舍','egg','风车牧场'],
+    market:['卖收成','hamper','钟楼小镇'],sea:['乘船撒网','castNet','白帆渡口'],cook:['做顿饭','pan','窗边小屋'],
+    stars:['看星星','scope','星镜湖'],fish:['去钓鱼','rod','白桦溪桥'],works:['收建材','lumberyard','山麓工场'],
+    shop:['去加工','windmill','工坊街'],wheat:['种麦子','wheat','金穗麦坡'],terrace:['种花果','grape','云上梯田'],
+    wood:['采野菇','mushroom','松影林'],meadow:['看牛羊','cow','屋后草甸'],beach:['赶海','shell','白帆渡口']
+  };
+  const routes={
+    cottage:['yard','ranch','market','sea','fish','stars'],yard:['market','ranch','cook','sea','meadow','works'],
+    meadow:['yard','market','ranch','works','wood','cook'],ranch:['shop','market','yard','wheat','terrace','works'],
+    works:['ranch','shop','market','yard','wood','meadow'],village:['yard','sea','ranch','cook','fish','works'],
+    coast:['market','sea','beach','stars','fish','yard'],lake:['stars','fish','sea','garden','cook','yard'],
+    brook:['fish','market','stars','wood','sea','yard'],wood:['garden','fish','meadow','works','stars','yard'],
+    garden:['terrace','wood','stars','cook','yard','sea'],wheat:['shop','ranch','market','cook','terrace','yard'],
+    terrace:['shop','garden','market','wheat','ranch','yard']
+  };
+  function route(key){
+    if(key==='back'){
+      const old=ui.previousStop();
+      if(old)travel(old.place,()=>{if(old.street&&!Countryside.street)actions.street()});
+      return;
+    }
+    if(!Object.hasOwn(stops,key))return;
+    switch(key){
+      case 'yard':case 'meadow':{
+        travel(key,()=>{
+          const [a,b]=W.plotRange(s),i=s.plots.findIndex((p,i)=>i>=a&&i<b&&F.ripe(p));
+          S.lookAt(W.plots[i<0?a:i][0]);
+        });return;
+      }
+      case 'market':market('sell');return;
+      case 'sea':actions.sailing();return;
+      case 'beach':actions.tide();return;
+      case 'cook':nextAt('cottage',mealList);return;
+      case 'stars':nextAt('lake',actions.stargaze);return;
+      case 'fish':nextAt('brook',chooseSpot);return;
+      case 'ranch':nextAt('ranch',()=>{if(Countryside.street)actions.street();actions.pen('hen')});return;
+      case 'shop':nextAt('ranch',()=>{if(!Countryside.street)actions.street();actions.workshop()});return;
+      case 'works':nextAt('works',actions.works);return;
+      default:travel(key);
+    }
+  }
+  function directions(){
+    const prev=ui.previousStop(),street=s.place==='ranch'&&Countryside.street;
+    const back=prev?btn('route',icon('back')+' 回'+(prev.street?'工坊街':title(prev.place)),'sub','back'):'';
+    const ids=street?['ranch','market','wheat','cook','works','yard']:routes[s.place]||routes.ranch;
+    const grid=keys=>'<div class="route-grid">'+keys.map(k=>{
+      const [label,pic,place]=stops[k];
+      const act=k==='ranch'&&Ranch.eggCount(s)?'去捡蛋':k==='yard'&&s.plots.slice(0,s.yardPlots).some(F.ripe)?'去收菜':label;
+      return btn('route',item(pic)+'<span>'+act+small(place)+'</span>','route-stop',k);
+    }).join('')+'</div>';
+    return '<div class="route-strip"><b>想去哪儿？</b>'+back+'</div>'+grid(ids)+
+      '<details class="route-more"><summary>更多去处</summary>'+grid(Object.keys(stops).filter(k=>!ids.includes(k)))+'</details>';
+  }
   function places(){
     let body='<div class="tiles">'+W.signs(s).map(q=>tile('way',q.key,q.icon,q.label||({haul:'赶集货单',warehouse:'仓库',pen:Ranch.animals[q.arg]?.house,field:Terrace.fields[q.arg]?.name,furrow:Wheat.rows[q.arg]?.name,shopfront:Workshop.plans[q.arg]?.name})[q.kind]||({sit:'坐一会儿',mail:'读信',clock:'钟楼',treeBook:'园名木牌'})[q.kind]||Garden.paths[q.arg]?.gift||'看看')).join('');
     if(s.place==='village')body+=tile('puzzle','','well','旧镇修复师')+tile('caravan','','carriage','商队远行');
@@ -51,7 +107,8 @@ function create(ui){
     if(s.place==='brook')body+=tile('story','','lantern','点亮溪桥');
     body+='</div>';
     if(S.finds.length)body+='<h3>路旁的发现</h3><div class="tiles smallTiles">'+S.finds.map(o=>tile('find',o.key,o.id,name(o.id))).join('')+'</div>';
-    show('places',title(s.place),text(W.places[s.place].desc)+body+near()+controls(btn('map','展开地图'),btn('close','随便走走','primary')),'wide-page');
+    const street=s.place==='ranch'&&Countryside.street,here=street?'工坊街':title(s.place);
+    show('places',here,directions()+'<h3>就在这里</h3>'+text(street?'沿街是石磨、面包坊和蛋糕坊，路口可以回牧场。':W.places[s.place].desc)+body+near()+controls(btn('map','展开地图'),btn('close','随便走走','primary')),'wide-page');
   }
   function weather(){
     const dishes=H.craving(s);
@@ -59,13 +116,17 @@ function create(ui){
       const day=s.day+i,sky=i===0?F.skyName(s):F.skyFor(day);
       return '<div class="day-tag">'+small(i===0?'今天':i===1?'明天':'第 '+day+' 天')+'<i>'+icon(sky.includes('雪')?'snow':sky.includes('雨')?'rain':sky==='星夜'?'moon':'sun')+'</i><b>'+sky+'</b>'+small(F.isFair({day})?'赶集日':F.seasonName(day))+'</div>';
     }).join('');
-    show('weather',F.seasonName(s.day)+' · 第 '+s.day+' 天',text(F.clock(s)+'　'+title(s.place)+'　·　这一季的第 '+F.dayOfSeason(s.day)+' / '+F.seasonLength(s.day)+' 天')+
+    const hours=round=>[['dusk','晚霞鱼'],['bridge','溪桥点灯'],['lake','星光晚会']].map(([key,label])=>
+      '<div><span>'+label+'</span>'+localWindow(key,round)+'</div>').join('');
+    show('weather',F.seasonName(s.day)+' · 第 '+s.day+' 天',text(title(s.place)+' · 本季第 '+F.dayOfSeason(s.day)+' / '+F.seasonLength(s.day)+' 天')+
       '<div class="forecast">'+forecast+'</div>'+
+      '<div class="local-hours"><b>按你的本地时间</b>'+small('每隔 8 小时就能再赶上一次。')+hours(0)+
+      '<details><summary>再看后两个时段</summary><section>'+hours(1)+'</section><section>'+hours(2)+'</section></details></div>'+
       strip(dishes,H.moodName(s)+'的一天','想吃'+L.dishes[dishes].name+'。'+(s.full?'接下来 '+s.full+' 次收菜，每次多一份。':'做顿饭，收菜时还有点余力。'))+
       '<h3>谷里的一天</h3>'+
       text('现实 8 小时过一天，20 秒过一分钟。翻手记和离开时也照常走。第 '+(Math.floor((s.day-1)/F.yearLength)+1)+' 年，春秋各 8 天，夏冬各 7 天。')+
       '<div class="note"><p id="worldClock">'+F.clock(s)+'　离午夜还有 '+F.realTime(1440-s.minute)+'</p>'+
-      text('今天还可以卖 '+Haul.left(s)+' 次。赶集挑战和购物不限次数。')+'</div>'+
+      text('今天卖货还剩 '+Haul.left(s)+' 笔加成。用完照常卖，买东西和交委托不占加成。')+'</div>'+
       controls(btn('homecoming','收获清单'),btn('hopes','下一个心愿'),btn('bed','回屋歇一歇'))+
       '<details><summary>今天想换个天气</summary>'+controls(btn('sky',icon('sun')+' 放晴','soft','sun'),btn('sky',icon(F.season(s.day)===2?'snow':'rain')+(F.season(s.day)===2?' 小雪':' 小雨'),'soft','rain'))+
       text('只改今天，明天仍按预报。')+'</details>','wide-page');
@@ -83,7 +144,8 @@ function create(ui){
     const body=F.crops.map(k=>row(item(k),name(k)+' × '+s.seeds[k],
       '现实中'+F.realTime(F.data[k].time)+'成熟 · 今日每份 '+F.price(s,k)+' 金币'+(k==='maize'?small('剥下来喂鸡，也能给小猪吃。'):''),
       s.seeds[k]?btn('plant','播种','primary',k,!open):btn('toMarket','去补种','soft','buy'))).join('');
-    show('seeds',plot<0?'种子袋':'这一畦，种点什么？',body+
+    show('seeds',plot<0?'种子袋':'这一畦，种点什么？',text('每畦收 '+F.cropYield(s)+' 份'+(s.full?'，吃饱再多 1 份':'')+' · 仓库空 '+Warehouse.free(s)+' 格。'+
+      (s.harvests<12?'累计收满 4、8、12 畦后，每畦增至 4、6、10 份。':''))+body+
       text(open?'雨雪会浇好菜地。不浇水也会成熟。':'这里暂时没有空地。')+
       controls(btn('gear','用工具'),btn('toMarket','买种子','soft','buy'),F.fieldCost(s)?btn('clear','再开一畦','soft',s.place):go('meadow','看看屋后')));
   }
@@ -94,7 +156,7 @@ function create(ui){
   const quote=(k,buy=false)=>F.quote(s.day,k,buy)+' 金币 '+trend(k,buy);
   function quotes(){
     const list=[...new Set(['pork','grain',...F.crops,'egg',...F.fish,...F.ids])];
-    show('quotes','钟楼下的行情',text('第 '+s.day+' 天 · '+(F.isFair(s)?'赶集日，农产和渔获已加价':'箭头表示比昨天贵或便宜多少'))+
+    show('quotes','钟楼下的行情',text('第 '+s.day+' 天 · '+(F.isFair(s)?'赶集日，农产和渔获已加价':'箭头表示比昨天贵或便宜多少')+'。卖价是今日单价，前 5 笔的 10% 加成另算。')+
       '<div class="quote-grid">'+list.map(k=>{
         const buying=k==='grain'||F.supplies.includes(k);
         return '<div class="quote-card">'+item(k)+'<div><b>'+name(k)+'</b>'+small((buying?'买入 ':'卖出 ')+quote(k,buying))+'</div></div>';
@@ -102,12 +164,12 @@ function create(ui){
   }
   function bag(){
     const ids=F.ids.filter(k=>s.bag[k]>0),cargo=Haul.list(s),tool=Haul.title(s);
-    let body=strip(Haul.icon(s),tool+' · '+Haul.count(s)+' / '+Haul.capacity(s)+' 份 · '+Haul.value(s)+' 金币',
-      '普通物品 '+Haul.total(s)+' 份，留在家 '+Haul.held(s)+' 份。'+(s.place==='village'?'显示本趟余货。':'出发前可以自己挑货。'))+
+    let body=strip(Haul.icon(s),tool+' · '+Haul.count(s)+' / '+Haul.capacity(s)+' 份 · 整车卖得 '+Haul.value(s)+' 金币',
+      '仓库 '+Warehouse.used(s)+' / '+Warehouse.capacity(s)+' 份。周转货能直接装车，保管区和留菜不卖。'+(s.place==='village'?'显示本趟余货。':'可在赶集货单里挑货。'))+
       controls(btn('warehouse','仓库'),btn('haul','赶集货单'),btn('haulGear','升级运具'),btn('outlook','明日打算'));
     body+=ids.map(k=>{
       const held=s.kept[k];
-      return row(item(k),name(k)+' × '+s.bag[k],'卖价 '+quote(k)+small('装载 '+cargo[k]+'，留在家 '+held),
+      return row(item(k),name(k)+' × '+s.bag[k],'基础卖价 '+quote(k)+small('其中周转 '+Warehouse.fresh(s,k)+' · 装载 '+cargo[k]+' · 留菜 '+held),
         '<div class="counts">'+btn('unkeep','−','qty',k,!held)+btn('keep','留一份','hold',k,!F.available(s,k))+'</div>');
     }).join('')||text('篮子还是空的。去院子摘菜，或沿着小溪走走。');
     body+='<div class="sticky-foot">'+controls(btn('carry',s.carry?'放下'+tool:'带上'+tool),btn('toMarket',s.place==='village'?'卖收成':'去赶集','primary','sell'))+'</div>'+
@@ -119,8 +181,8 @@ function create(ui){
     const pack=Haul.list(s),ok=Haul.canSell(s);
     return F.ids.filter(k=>pack[k]).map(k=>{
       const n=pack[k],single=F.price(s,k);
-      return '<div class="haul-sale">'+item(k)+'<span><b>'+name(k)+' × '+n+'</b>'+small('每份 '+single+' 金币')+'</span>'+
-        btn('sellOne','卖 1 份 · '+single+' 金币','soft',k,!ok)+(n>1?btn('sell','卖 '+n+' 份 · '+n*single+' 金币','primary',k,!ok):'')+'</div>';
+      return '<div class="haul-sale">'+item(k)+'<span><b>'+name(k)+' × '+n+'</b>'+small('每份底价 '+single+' 金币')+'</span>'+
+        btn('sellOne','卖 1 份 · '+Haul.proceeds(s,single)+' 金币','soft',k,!ok)+(n>1?btn('sell','卖 '+n+' 份 · '+Haul.proceeds(s,n*single)+' 金币','primary',k,!ok):'')+'</div>';
     }).join('')||text('这趟没带别的货。可以再运一趟，也可以去隔壁买种子。');
   }
   const decor=['栅栏花丛','彩旗','门前灯串'];
@@ -134,11 +196,14 @@ function create(ui){
     if(!(tab==='build'||tab==='livestock'?F.trading(s):s.minute>=345&&s.minute<1160))line='摊主歇着呢。东西放进自助篮，照常买卖。';
     let body='';
     if(tab==='sell'){
-      const ok=Haul.canSell(s),v=Haul.value(s);
+      const ok=Haul.canSell(s),v=Haul.value(s),pack=Haul.list(s);
+      const seafood=F.seafood.reduce((n,k)=>n+pack[k],0);
+      if(seafood)line='本趟装了 '+seafood+' 份海鲜，整车一起卖只算一笔。';
+      else if(ui.previousStop()?.place==='coast'&&F.seafood.some(k=>F.available(s,k)))line='海鲜还在家，下一趟可以在货单里选。';
       body=strip(Haul.icon(s),Haul.title(s)+' · 本趟 '+Haul.count(s)+' / '+Haul.capacity(s)+' 份 · '+v+' 金币',
-        '今天已成交 '+Haul.trips(s)+' / '+Haul.limit+' 次。'+(ok?'每笔算一次，下一笔后剩 '+(Haul.left(s)-1)+' 次。':'明天再卖。买东西不受影响。'))+
+        '今天已卖 '+Haul.trips(s)+' 笔。'+(Haul.left(s)?'前 5 笔合计多得 10%，还剩 '+Haul.left(s)+' 笔加成。按钮显示实收。':'加成已用完，按今天的原价继续卖。'))+
         controls(btn('haul','看货单'),btn('haulReturn','回家装货','soft','',!Haul.canReturn(s)))+
-        sellRows()+'<div class="sticky-foot">'+controls(btn('bag','留点做饭'),btn('sellCheck','全卖 · '+v+' 金币','primary','',!ok||!v))+'</div>';
+        sellRows()+'<div class="sticky-foot">'+controls(btn('bag',seafood?'留几份':'留点做饭'),btn('sellCheck','全卖 · '+v+' 金币','primary','',!ok||!v))+'</div>';
     }
     if(tab==='buy'||tab==='store'){
       const seed=tab==='buy';
@@ -170,19 +235,23 @@ function create(ui){
           btn('decor',s.decor>i?'已拥有':(12+i*16)+' 金币','soft',i,s.decor!==i||s.coins<12+i*16))).join('')+
         controls(btn('story','溪桥灯会'),btn('seePig','牧场的猪窝'));
     }
+    const last=ui.previousStop();
     show('market-'+tab,'钟楼集市 · '+s.coins+' 金币',nav+text(line,'marketInfo')+body+
-      controls(btn('quotes','看行情','sub'),btn('map','离开集市','sub')),'wide-page market-page');
+      controls(btn('quotes','看行情','sub'),last?btn('route','回'+(last.street?'工坊街':title(last.place)),'soft','back'):'',
+        btn('places','去哪儿','sub'),btn('map','地图','sub')),'wide-page market-page');
   }
   function sell(k,n){
     if(s.place!=='village')return;
     const value=Haul.sell(s,k,n);
-    if(value){Nature.play('coins');market('sell');flash('收到 '+value+' 金币，今天还能卖 '+Haul.left(s)+' 次。',1850);sync()}
-    else flash(Haul.canSell(s)?'这笔没能卖出，货和次数都还在。':'今天已成交 5 次，明天再来吧。');
+    if(value){Nature.play('coins');market('sell');flash('收到 '+value+' 金币。'+(Haul.left(s)?'今天还剩 '+Haul.left(s)+' 笔加成。':'还能按原价继续卖。'),1850);sync()}
+    else flash('这笔没能卖出，货和加成都还在。');
   }
   function sellCheck(){
     if(s.place!=='village'||!Haul.canSell(s)||!Haul.value(s))return;
+    const base=Haul.baseValue(s),extra=Haul.bonus(s,base);
     show('sellCheck','卖掉这趟带来的货？',strip(Haul.icon(s),Haul.count(s)+' 份 · 共 '+Haul.value(s)+' 金币',
-      '只卖本趟货单。成交后今天还能卖 '+(Haul.left(s)-1)+' 次。留菜、种子和仓库都不动。')+
+      '货值 '+base+' 金币。'+(Haul.left(s)?'这笔加成 '+extra+' 金币，卖后还剩 '+(Haul.left(s)-1)+' 笔加成。':'加成已用完，按原价成交。')+
+      '装车的周转货一起卖，留菜、种子和保管区都不动。')+
       controls(btn('bag','再留几份'),btn('sell','确认卖出','primary','all')));
   }
 
@@ -386,21 +455,28 @@ function create(ui){
       '<address>写信人　'+guest(m.from)+'</address></div>'+
       (gift?strip(gift,'随信收到了'+name(gift),'已经放进背篓。'):'')+controls(btn('mail','其他信'),id==='oldgate'?btn('garden','去看旧花园','primary'):btn('close','收好','primary')));
   }
-  function journal(){
+  function journalNews(){
     const unread=L.letters(s).filter(m=>!s.lettersRead.includes(m.id)).length;
+    const lake=Lake.unread(s),fresh=s.keepsakes.some((v,i)=>H.unread(s,i));
+    const garden=Garden.ids.some(id=>Garden.ready(s,id));
+    return {unread,lake,fresh,garden,story:!!(unread||lake||fresh||garden),harvest:Homecoming.headline(s)};
+  }
+  function journal(){
+    const news=journalNews(),{unread,lake,fresh,harvest}=news;
     const fish=F.fish.filter(k=>s.fishBest[k]).length;
-    const pictures=s.keepsakes.filter(Boolean).length,fresh=s.keepsakes.some((v,i)=>H.unread(s,i));
+    const pictures=s.keepsakes.filter(Boolean).length;
+    const mark=(on,kind='')=>on?'<i class="book-dot '+kind+'" aria-hidden="true"></i>':'';
     const events=s.diary.slice(0,48).map(e=>'<div class="memory">'+small('第 '+e.day+' 天 · '+F.hour(e.minute)+'　'+title(e.place))+text(html(e.text))+'</div>').join('');
     const heading=(id,label)=>'<h3 class="book-mark" id="book-'+id+'">'+label+'</h3>';
     const page=(...parts)=>'<div class="tiles new-pages">'+parts.join('')+'</div>';
     show('journal',s.name+'的山谷手记',
-      '<div class="book-jumps">'+[['day','今天'],['play','挑战'],['home','经营'],['city','王城'],['story','回忆']].map(([k,t])=>btn('bookJump',t,'sub',k)).join('')+'</div>'+
+      '<div class="book-jumps">'+[['day','今天'+mark(harvest,'harvest')],['play','挑战'],['home','经营'],['city','王城'],['story','回忆'+mark(news.story)]].map(([k,t])=>btn('bookJump',t,'sub',k)).join('')+'</div>'+
       '<div id="book-day" class="book-mark"></div>'+
       btn('coast',item('boat')+'<span><b>去看海吧</b>'+small('白帆渡口 · 潮池 '+Tide.count(s)+' / 12 · 航印 '+Sailing.count(s)+' / 3')+'</span>'+icon('arrow'),'garden-ribbon coast-link')+
       btn('hopes',item('journal')+'<span><b>我的计划</b>'+small(html(Hopes.headline(s)))+'</span>'+icon('arrow'),'garden-ribbon plan-link')+
       controls(btn('outlook','明日打算'),btn('ways','选一种过法','primary'),btn('guestCard','寄张旅行卡'))+
       btn('kingsHome',item('palace')+'<span><b>国王的家</b>'+small('逛逛满级庄园 · 和自己家比一比')+'</span>'+icon('arrow'),'garden-ribbon king-ribbon')+
-      page(tile('homecoming','','hamper','收获清单',Homecoming.headline(s)||'看看现在能收什么'),
+      page(tile('homecoming','','hamper','收获清单'+mark(harvest,'harvest'),harvest||'看看现在能收什么'),
         tile('hopeTimes','','alarm','还要多久','查看收获和完工时间'),
         tile('daily','','shortcake','今日委托','今天的鱼和蛋糕'),
         tile('yearbook','','seal','四年节气手帐',Yearbook.count(s)+' / 16 枚纪念章'))+
@@ -415,7 +491,7 @@ function create(ui){
         tile('stargaze','','scope','湖畔观星',Stargaze.count(s)+' / 8 幅星图'),
         tile('fishBook','','fishbook','鱼册',fish+' / '+F.fish.length+' 种'))+
       heading('home','田间与工坊街')+
-      page(tile('ledger','','accounts','经营账本','收支和产量'),tile('materialShop','','brick','建材铺','高价补货，不占卖货次数'),
+      page(tile('ledger','','accounts','经营账本','收支和产量'),tile('materialShop','','brick','建材铺','高价补货，不占卖货加成'),
         tile('works','','lumberyard','山麓工场',Works.headline(s)),tile('gear','','waterCan','我的工具','洒水壶、镰刀和钓竿'),
         tile('ranch','','calf','风车牧场',Ranch.total(s)+' 只动物'),
         tile('terrace','','sunflower','云上梯田','已开 '+s.terrace.open+' 块 · 待收 '+Terrace.ripe(s)+' 株'),
@@ -424,7 +500,7 @@ function create(ui){
         tile('shopfront','patisserie','patisserie','花冠蛋糕坊','烤一份小惊喜'),
         tile('orderBoard','','mail','邻居的订单','看看大家缺什么'),
         tile('warehouse','',Warehouse.icon(s),Warehouse.title(s),Warehouse.used(s)+' / '+Warehouse.capacity(s)+' 份'),
-        tile('haul','',Haul.icon(s),Haul.title(s),'今日还能卖 '+Haul.left(s)+' 次'))+
+        tile('haul','',Haul.icon(s),Haul.title(s),Haul.left(s)?'今日还剩 '+Haul.left(s)+' 笔加成':'今天按原价继续卖'))+
       heading('city','从第一块砖到国王城堡')+
       btn('crown',item('crown')+'<span><b>国王城堡</b>'+small(Crown.found(s)?'城门已经打开':s.crown.parts.length+' / 6 道工序 · 已住满 '+Math.floor(Crown.elapsed(s)/Crown.day)+' 个现实日')+'</span>'+icon('arrow'),'garden-ribbon royal-link')+
       page(tile('castle','','hall',html(s.ranch.name),Ranch.castle(s).filter(Boolean).length+' / 6 座建筑'),
@@ -432,11 +508,11 @@ function create(ui){
         tile('honors','','shield','我的纹章',Crown.medals(s)+' / 9 枚'),
         tile('charter','','pennant','星穗开拓册',Charter.title(s)))+
       heading('story','想记住的日子')+
-      btn('lake',item('boat')+'<span><b>湖上有星光</b>'+small(Lake.title(s)+(Lake.unread(s)?' · 有新信':''))+'</span>'+icon('arrow'),'garden-ribbon lake-link')+
-      btn('garden',item(Garden.tree(s))+'<span><b>等一树花开</b>'+small(html(Garden.title(s))+(Garden.ids.some(id=>Garden.ready(s,id))?' · 有新信':''))+'</span>'+icon('arrow'),'garden-ribbon')+
-      page(tile('mail','','mail','来信',unread?unread+' 封没拆':'信箱'),tile('story','','lantern','点亮溪桥',R.lit(s)?'桥上有灯了':'朋友们的心愿'),
+      btn('lake',item('boat')+'<span><b>湖上有星光'+mark(lake)+'</b>'+small(Lake.title(s)+(lake?' · 有新信':''))+'</span>'+icon('arrow'),'garden-ribbon lake-link')+
+      btn('garden',item(Garden.tree(s))+'<span><b>等一树花开'+mark(news.garden)+'</b>'+small(html(Garden.title(s))+(news.garden?' · 有新信':''))+'</span>'+icon('arrow'),'garden-ribbon')+
+      page(tile('mail','','mail','来信'+mark(unread),unread?unread+' 封没拆':'信箱'),tile('story','','lantern','点亮溪桥',R.lit(s)?'桥上有灯了':'朋友们的心愿'),
         tile('travelAlbum','','camera','旅途相册','翻看明信片'),tile('album','','camera','拾光簿','山谷里的第一次'),
-        tile('seasons','','dog','我们的四季',fresh?'有新的画':pictures?pictures+' 张画':'和'+html(s.dog)+'去散步'),tile('photo','','camera','留影','收好此刻的风景'))+
+        tile('seasons','','dog','我们的四季'+mark(fresh),fresh?'有新的画':pictures?pictures+' 张画':'和'+html(s.dog)+'去散步'),tile('photo','','camera','留影','收好此刻的风景'))+
       '<h3>想记住的事</h3><div class="memories">'+(events||text('去摘下第一颗番茄，或在路旁捡一束花吧。'))+'</div>','wide-page');
   }
   const cardPath=i=>'assets/keepsake-'+H.seasons[i].id+'.webp';
@@ -511,10 +587,11 @@ function create(ui){
     const goals=goal('wood','给灯架备好木料',wood,wood?'奥托正拿木尺比划。':'木匠铺要 5 份，背篓里有 '+F.available(s,'wood')+' 份。',
         s.place==='village'?btn('timber','交木料','primary','',F.available(s,'wood')<5):go('village','去镇上'))+
       goal('pie','为灯会试烤一次苹果派',pie,'薇拉的方子用两颗苹果和一份面粉。',btn('tryPie','看食谱'))+
-      goal('sunfish','让老乔看看晚霞鱼的模样',fish,'16:30 后试试甜玉米。放流也会在鱼册里留下记录。',btn('sunset','去溪边'));
+      goal('sunfish','让老乔看看晚霞鱼的模样',fish,fish?'鱼册里已经画下来了。':
+        '谷里 16:30 至 20:15，用甜玉米试试，放流也算。<br>本地时间 · '+localWindow('dusk'),btn('sunset','去溪边'));
     show('story','点亮溪桥',text(message)+(lit?'':goals)+
-      (R.ready(s)?(R.festival(s)?controls(btn('close','一起看灯','primary')):controls(near?
-        btn('party',!R.bridgeTime(s)?'19:45 点灯 · 还有'+F.realTime(F.until(s,1185)):s.guest?'朋友还在家里等你':'请朋友们来点灯','primary','',!R.canLight(s)):go('brook','去溪桥点灯','primary'))):text('不必一次做完。已经准备好的东西会留下来。'))+
+      (R.ready(s)?(R.festival(s)?controls(btn('close','一起看灯','primary')):text('点灯时间（本地） · '+localWindow('bridge'))+controls(near?
+        btn('party',!R.bridgeTime(s)?'谷里 19:45 开始点灯':s.guest?'朋友还在家里等你':'请朋友们来点灯','primary','',!R.canLight(s)):go('brook','去溪桥点灯','primary'))):text('不必一次做完。已经准备好的东西会留下来。'))+
       controls(btn('journal','回到手记','sub'),btn('friends','见见邻居','sub')),'wide-page');
   }
   function party(){
@@ -596,14 +673,14 @@ function create(ui){
     ...Visiting.create(ui,()=>s,()=>actions),...Charter.create(ui,()=>s,()=>actions),
     rush:()=>Rush.open(guide()),
     stargaze:()=>Stargaze.open(guide()),travelAlbum:()=>Postcard.album(guide()),
-    street:()=>nextAt('ranch',()=>{close();Countryside.toggle();sync();flash(Countryside.street?'工坊街 · 点房子进门':'回到风车牧场')}),
+    street:()=>nextAt('ranch',()=>{close();Countryside.toggle();S.refresh(true);sync();flash(Countryside.street?'工坊街 · 点房子进门':'回到风车牧场')}),
     boatRide(){
       if(!s.lake.opened){actions.lake();return}
       F.record(s,'boatTrip','和'+s.dog+'坐上木船，跟着一只小天鹅绕了半圈。');
       rest('boat');
     },
     ...gardenBook,...Pasture.book(ui,()=>s),spots:chooseSpot,
-    places,map,weather,bed,bag,quotes,manor,pig,clear,dog:pet,coop,friends,friend,table,mail,openMail,journal,story,album,party,seasons,keepsake,seasonWalk,
+    places,route,map,weather,bed,bag,quotes,manor,pig,clear,dog:pet,coop,friends,friend,table,mail,openMail,journal,story,album,party,seasons,keepsake,seasonWalk,
     quietHome:()=>nextAt('cottage',view),
     sky(k){if(k!=='rain'&&k!=='sun')return;s.weather=k;if(k==='rain')for(const p of s.plots)if(p&&!F.ripe(p))p.watered=true;close();sync();flash(k==='rain'?'窗外飘起了'+F.skyName(s)+'。':'天放晴了。')},
     travel:id=>travel(id),sit:rest,
@@ -638,7 +715,7 @@ function create(ui){
     },
     visitBuilt:building,useBuilt(k){
       const x=H.collect(s,k);
-      if(!x){flash(k==='well'?'没有需要浇水的菜。':'今天已经收过啦。');return}
+      if(!x){flash(k==='well'?'没有需要浇水的菜。':k==='hive'&&!s.pickedHoney&&!Warehouse.free(s)?'仓库满了，蜂蜜还在蜂箱里。':'今天已经收过啦。');return}
       close();sync();Nature.play(k==='well'?'water':'harvest');
       flash(k==='well'?'浇好了 '+x+' 块地。':k==='hive'?'收下一罐带花香的蜂蜜。':'收到两粒'+name(x)+'种子。');
     },
@@ -652,7 +729,7 @@ function create(ui){
     dig(){
       if(s.place!=='ranch')return;
       const a=s.bag.mushroom,b=s.bag.truffle;
-      if(!F.dig(s))return;
+      if(!F.dig(s)){flash('仓库空间不够，菌子还在猪窝旁。');return}
       const n=s.bag.mushroom-a,k=s.bag.truffle-b;
       close();sync();Nature.play('harvest');
       flash('小猪找到了'+[n?n+' 朵牛肝菌':'',k?k+' 颗黑松露':''].filter(Boolean).join('和')+'。');
@@ -665,7 +742,8 @@ function create(ui){
     collect(){
       if(s.place!=='ranch')return;
       const n=F.collect(s);
-      if(n){close();sync();Nature.play('egg');flash('捡到 '+n+' 枚鸡蛋。')}
+      if(n){close();sync();Nature.play('egg');flash('鸡蛋入库 '+n+' 枚。'+(Ranch.eggCount(s)?'剩下的还在鸡舍。':''))}
+      else if(!Warehouse.free(s))flash('仓库满了，鸡蛋还在鸡舍。');
     },
     pat(){close();S.pat()},call(){close();S.call();flash(s.dog+'，过来。')},ball(){close();S.fetchBall();Nature.play('seed')},
     sniff(){close();S.sniff(()=>sync())},
@@ -701,7 +779,7 @@ function create(ui){
       nextAt(A.spots[id].place,()=>way('fish',id));
     }
   };
-  return {bind,guide,actions,seeds,pet,market,weather,talk,building,fishBook,fishHelp};
+  return {bind,guide,actions,seeds,pet,market,weather,talk,building,fishBook,fishHelp,journalNews};
 }
 window.Panels={create};
 })();

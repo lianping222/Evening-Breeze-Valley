@@ -5,7 +5,20 @@
 #fade.crossing{opacity:1}
 #fade.sleep{transition:none}
 #where{position:absolute;top:calc(var(--top) + 4px);left:50%;translate:-50% 0;min-height:36px;font:bold clamp(15px,2.6vmin,21px) var(--hand);letter-spacing:.16em;padding:6px 18px;border-radius:35px;color:#fffbe2;background:#223b2db0;text-shadow:0 1px 3px #13281e;border:1px solid #fff8ce9b;box-shadow:0 3px 12px #0c221f1f;white-space:nowrap}
-#where:before,#where:after{font:12px Georgia;content:'✧';color:#ffeda6}
+#where:after{content:'去哪儿 ▾';font:13px/1.4 "PingFang SC","Microsoft YaHei",sans-serif;letter-spacing:0;border-left:1px solid #fff4c37a;padding-left:9px;margin-left:3px;color:#ffeda6}
+.route-strip{display:flex;align-items:center;justify-content:space-between;min-height:38px;color:#365447}
+#panel .route-strip button{min-height:38px;padding:4px 10px;font-size:14px;color:#365447;background:#e4ecd4;border-radius:18px}
+.route-strip svg{width:16px}
+.route-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0 0}
+.route-stop{border:1px solid #ced6b5;border-radius:15px;background:linear-gradient(125deg,#f1f6df,#f8ecd1);color:#365438;min-height:62px;text-align:left;padding:6px;font-size:15px;font-weight:600}
+.route-stop canvas{flex:none;width:38px;height:38px}
+.route-stop small{display:block;color:#73583e;font-size:12px;font-weight:400}
+.route-more summary{cursor:pointer;padding:9px;color:#5f623c;font-size:14px;border-bottom:1px dashed #d9c193}
+@media(max-width:475px){
+  .route-grid{gap:5px}.route-stop{flex-direction:column;text-align:center;font-size:14px;gap:0;padding:6px 2px}
+  .route-stop canvas{width:33px;height:33px}
+}
+@media(orientation:landscape) and (max-width:690px){#where:after{content:'▾';border:0;padding:0;margin:0}}
 #signs{position:absolute;inset:0;pointer-events:none}
 #signs .pointer-label{position:absolute;pointer-events:auto;translate:-50% -50%;min-height:clamp(34px,5.2vmin,48px);padding:4px 13px 4px 6px;gap:4px;border:1.5px solid #fff6d5;box-shadow:inset 0 0 0 1px #cdab6aba,0 3px 7px #24190638;border-radius:22px;color:#5b4226;background:#fff7ddeb;font:700 clamp(14px,2.24vmin,19px) var(--hand);white-space:nowrap}
 #signs .pointer-label:after{content:"";position:absolute;left:50%;translate:-50% 0;top:calc(100% - 1px);border:7px solid transparent;border-top-color:#fff6d5;filter:drop-shadow(0 2px 1px #21190643)}
@@ -28,6 +41,12 @@
 #panel .desc{min-width:0;overflow-wrap:anywhere}
 #panel .row button{flex-shrink:0;line-height:1.3}
 #panel .pill{display:inline-block;background:#e4e7be;color:#556537;padding:2px 7px;border-radius:13px;font-size:12px;white-space:nowrap}
+.local-hours{margin:12px 0;padding:11px 14px;background:#e5ebd377;color:#405935;border:1px solid #c2ceaa;border-radius:16px;text-align:left;font-size:14px}
+.local-hours small{display:block;color:#6a6046;margin:1px 0 6px}
+.local-hours div{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 6px;line-height:1.8}
+.local-hours [data-hours]{margin-left:auto;font-variant-numeric:tabular-nums}
+.local-hours summary{cursor:pointer;padding:7px 0 0;font-size:14px}
+.local-hours section{margin-top:7px;padding-top:6px;border-top:1px dashed #a7b890}
 #panel .strip{display:flex;align-items:center;gap:15px;margin:11px auto;padding:13px 14px;text-align:left;border-radius:18px;background:linear-gradient(90deg,#eed9b18f,#ebdfb434);border:1px solid #d8ba826e}
 .strip canvas{width:56px;flex-shrink:0}
 .strip b{font:700 19px/1.4 var(--hand);color:var(--tea)}

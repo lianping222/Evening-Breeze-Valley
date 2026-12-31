@@ -1,6 +1,6 @@
 function saleHint(s){
   const n=Haul.left(s);
-  return '<p>'+(n?'今天还能卖 '+n+' 次，这笔卖完还剩 '+(n-1)+' 次。':'今天已经卖了 5 次，明天再来。购物、交订单照常。')+'</p>';
+  return '<p>'+(n?'今天还剩 '+n+' 笔加成，前五笔合计多得 10%。':'今天的加成已用完，可以继续按正常价卖。')+'</p>';
 }
 (() => {
 'use strict';
@@ -37,9 +37,10 @@ const btn=(id,label,cls='soft',arg='',off=false)=>'<button data-act="'+id+'" dat
 const item=k=>'<canvas data-item="'+k+'"></canvas>';
 const controls=(...args)=>'<div class="controls">'+args.join('')+'</div>';
 const row=(pic,title,info,end)=>'<div class="row">'+pic+'<div class="desc">'+title+'<small>'+info+'</small></div>'+end+'</div>';
-const W=Valley, P=Panels.create({$,icon,html,item,row,btn,controls,show,close,flash,save,travel,way,rest,view,bedAction,
-  sync,beginFishing,tableScene,photo,help,menu,finishTour,prepareTour,profile:()=>form(true),getScreen:()=>screen});
-let statusAt=0,focusBefore=null,suspended=false,lastPlace='',legacy=false,restGuest=null;
+let lastStop=null;
+const W=Valley, P=Panels.create({$,icon,html,item,row,btn,controls,show,close,flash,save,travel,way,rest,view,bedAction,previousStop:()=>lastStop,
+  sync,beginFishing,tableScene,photo,help,menu,finishTour,prepareTour,worldClock,profile:()=>form(true),getScreen:()=>screen});
+let statusAt=0,focusBefore=null,suspended=false,lastPlace='',legacy=false,restGuest=null,bookmark=null;
 function pictures(scope=document){
   scope.querySelectorAll('[data-item]').forEach(c=>art.picture(c));
   scope.querySelectorAll('[data-character]').forEach(c=>{
@@ -58,10 +59,10 @@ function soundIcon(){
 function load(){
   let old;
   try{
-    sound=(localStorage.getItem(F.key+'.audio')??localStorage.getItem(F.millKey+'.audio')??localStorage.getItem(F.lakeKey+'.audio')??localStorage.getItem(F.gardenKey+'.audio')??localStorage.getItem(F.previousKey+'.audio')??localStorage.getItem(F.legacyKey+'.audio'))!=='0';
+    sound=(localStorage.getItem(F.key+'.audio')??localStorage.getItem(F.coastKey+'.audio')??localStorage.getItem(F.millKey+'.audio')??localStorage.getItem(F.lakeKey+'.audio')??localStorage.getItem(F.gardenKey+'.audio')??localStorage.getItem(F.previousKey+'.audio')??localStorage.getItem(F.legacyKey+'.audio'))!=='0';
     stored=localStorage.getItem(F.key);
     // 只在没有新档时读旧档。新档损坏应进入恢复页，不能用更早的小院覆盖。
-    if(stored===null)old=localStorage.getItem(F.millKey)??localStorage.getItem(F.lakeKey)??localStorage.getItem(F.gardenKey)??localStorage.getItem(F.previousKey)??localStorage.getItem(F.legacyKey);
+    if(stored===null)old=localStorage.getItem(F.coastKey)??localStorage.getItem(F.millKey)??localStorage.getItem(F.lakeKey)??localStorage.getItem(F.gardenKey)??localStorage.getItem(F.previousKey)??localStorage.getItem(F.legacyKey);
   }catch(e){storageGood=false}
   Nature.set(sound);soundIcon();
   if(stored!=null||old!=null){
@@ -86,19 +87,34 @@ function save(){
   }catch(e){if(storageGood)flash('浏览器未能保存，请用手册导出存档。',4200);storageGood=false}
 }
 function show(id,title,body,layout=''){
+  S.cancelPlots();
   const same=screen===id,top=same?panel.scrollTop:0;
   if(!same&&!stale&&storageGood){clearTimeout(timer);$('#notice').hidden=true}
   if(modal.hidden)focusBefore=document.activeElement;
   screen=id;pressed.clear();modal.hidden=false;
   panel.className=layout;panel.dataset.page=id;
   panel.innerHTML=btn('close',icon('close'),'close')+'<h2>'+html(title)+'</h2>'+body;
-  panel.querySelector('.close').setAttribute('aria-label','关闭');
+  const exit=panel.querySelector('.close');
+  exit.setAttribute('aria-label','关闭');
+  if(id==='journal')panel.querySelector('.book-jumps').append(exit);
   panel.setAttribute('aria-label',title);pictures(panel);panel.scrollTop=top;
   if(!same)panel.focus({preventScroll:true});
+  // 用刚才按下的卡片定位。旋转手机或信件行数变化时，原来的滚动距离未必合适。
+  if(id==='journal'&&bookmark){
+    const card=$$('#panel [data-act]').find(b=>b.dataset.act===bookmark.act&&b.dataset.id===bookmark.id);
+    if(card){
+      const header=panel.querySelector('.book-jumps').offsetHeight;
+      const offset=Math.min(Math.max(header,bookmark.offset),Math.max(header,panel.clientHeight-card.offsetHeight-10));
+      panel.scrollTop+=card.getBoundingClientRect().top-panel.getBoundingClientRect().top-offset;
+      card.focus({preventScroll:true});
+    }
+    bookmark=null;
+  }
 }
 function close(){
+  window.Sailing?.leave?.(s);
   if(screen==='dishEnd'&&restGuest)endDinner();
-  modal.hidden=true;modal.style.height='';screen='';panel.replaceChildren();
+  modal.hidden=true;modal.style.height='';screen='';bookmark=null;panel.replaceChildren();
   if(focusBefore?.isConnected&&focusBefore.matches('button'))focusBefore.focus({preventScroll:true});
   focusBefore=null;time=0;updateHUD();
 }
@@ -141,7 +157,7 @@ async function enter(imported=null){
     Reunion.leave();Visiting.leave();s=imported;fileData=null;fileLegacy=false;invalid=false;stale=false;legacy=false;
     try{stored=localStorage.getItem(F.key)}catch(e){}
   }
-  mode='play';screen='';viewing=false;selected=-1;lastPlace='';
+  mode='play';screen='';viewing=false;selected=-1;lastPlace='';lastStop=null;
   $('#title').hidden=true;$('#world').hidden=false;
   pictures($('#hud'));P.bind(s);S.setState(s);setView(false);S.update(0,{x:0,y:0});S.draw();close();
   sleeping=false;sync();Reunion.refresh();
@@ -149,8 +165,8 @@ async function enter(imported=null){
   if(location.hash.startsWith('#rush=')){P.actions.rush();return}
   if(location.hash.startsWith('#trip=')){P.actions.guestCard();return}
   if(!storageGood)flash('这里无法自动存档，离开前请导出存档。',4500);
-  else if(migrated)flash('原来的存档还在。打开地图，去白帆渡口看海吧。',3900);
-  else if(Homecoming.headline(s))flash(Homecoming.headline(s)+'。点手记看收获清单。',4100);
+  else if(migrated)flash('原来的存档还在。点上方地名，去白帆渡口撒网吧。',3900);
+  else if(Homecoming.headline(s)&&!s.wandering)flash(Homecoming.headline(s)+'。点手记看收获清单。',3200);
   else if(days)flash('欢迎回来。山谷里已经过了 '+days+' 天，收成都在。',3300);
   else if(s.place==='cottage'&&F.dawn(s)){
     Nature.play('morning');flash('早安，'+s.name+'。'+(s.weather==='rain'?'今天不用浇水了。':'窗外传来鸡鸣声。'),2500);
@@ -177,6 +193,7 @@ function finishProfile(){
 }
 
 function setView(v){
+  if(v)S.cancelPlots();
   if(viewing&&!v&&S.restAt==='porch'&&Hearth.unread(s,0))flash('把今晚画在了手记里。',2300);
   viewing=v;S.quiet(v);$('#hud').hidden=v;$('.music').hidden=v;$('.back').hidden=!v;$('.take-photo').hidden=!v;
   if(!v){S.fit();updateHUD()}
@@ -215,7 +232,9 @@ function updateHUD(){
     tool.parentElement.childNodes[1].textContent=Haul.level(s)<=2?'背篓':Haul.title(s);
   }
   set('#count',count>99?'99+':count||'');
-  set('#mailCount',Homecoming.headline(s)||Lake.unread(s)||Life.letters(s).some(k=>!s.lettersRead.includes(k.id))||s.keepsakes.some((d,i)=>Hearth.unread(s,i))?'•':'');
+  const news=P.journalNews();
+  set('#mailCount',news.story?'有新信或新画':news.harvest?'有新收获':'');
+  $('#mailCount').classList.toggle('harvest',!!news.harvest&&!news.story);
   if(s.place!==lastPlace){
     const [k,n]=defaults[s.place];
     const c=$('#context canvas');c.dataset.item=k;art.picture(c);set('#context b',n);
@@ -231,14 +250,14 @@ function updateHUD(){
     s.place==='yard'&&!s.harvests&&s.plots.slice(0,6).some(F.ripe)?'摘下红番茄':
     s.place==='village'&&!s.sold&&count?'去卖收成':
     s.place==='wood'&&s.picked===0?'找一找野菇':'';
-  set('#tip',tip);
+  set('#tip',s.wandering?'':tip);
   $('#rushQuick').hidden=s.wandering||!(s.place==='village'||s.place==='cottage'&&s.day<=3||s.place==='yard'&&!s.harvests);
 }
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function travel(to,after,byFoot=false){
   if(sleeping||!F.places.includes(to))return;
   if((to==='kingdom'||to==='throne')&&!Crown.found(s)){P.actions.crown();return}
-  const from=s.place;
+  const from=s.place,firstVisit=!s.visited.includes(to),street=from==='ranch'&&Countryside.street;
   close();S.stop();pressed.clear();setView(false);
   if(to===from&&!byFoot){after?.();return}
   sleeping=true;
@@ -248,8 +267,10 @@ async function travel(to,after,byFoot=false){
   if(!ok){fade.classList.remove('crossing');sleeping=false;flash('画面还没准备好，稍后可以再来。');return}
   const [x,y]=W.arrival(from,to);
   F.travel(s,to,x,y);
+  if(from!==to)lastStop={place:from,street};
   const found=from!==to&&Terrace.discover(s);
   S.setState(s,from);S.update(0,{x:0,y:0});S.draw();
+  if(firstVisit&&to==='yard'&&!after&&!s.wandering)S.lookAt(W.plots[0][0]);
   sync();fade.classList.remove('crossing');
   sleeping=false;time=0;
   if(byFoot&&from==='village'&&to==='brook'){
@@ -257,7 +278,7 @@ async function travel(to,after,byFoot=false){
     S.trail(W.bridge.slice().reverse(),after);
   }else if(after)after();
   else if(found)flash('路边捡到一包'+Terrace.crops[found].name+'种子，收进梯田手册了。',3100);
-  else if(to==='coast')flash('到白帆渡口了。点「海边」看看今天想去哪儿。',2800);
+  else if(to==='coast'&&firstVisit&&!s.wandering)flash('到了白帆渡口。点「海边」去逛逛。',2400);
   else if(to==='village'&&F.isFair(s))flash('今天赶集，农产和溪鲜每份多卖 2 枚金币。',2800);
   else if(to==='yard'&&Friends.visitor(s))flash(F.friend(s,Friends.visitor(s))+'在门口等你。');
   else if(to==='brook'&&Friends.together(s))flash('老乔给你留了一个钓位。');
@@ -269,22 +290,25 @@ function bedAction(i,k){
   if(!k&&p.watered&&!F.ripe(p)){
     flash(F.data[p.id].name+'喝饱水了，现实中再过'+F.realTime((F.data[p.id].time-p.age)/2.2)+'就熟。');return;
   }
-  const face=s.x>x?-1:1;
-  S.go(x-face*48,y+79,()=>{
+  function act(){
     S.work();
     if(k){
       if(F.plant(s,i,k)){S.text(x,y-42,'种下了'+F.data[k].name);Nature.play('seed')}
     }else{
       const n=s.bag[p.id],result=F.tend(s,i);
       if(result==='harvest'){
-        S.text(x,y-61,F.data[p.id].name+' +'+(s.bag[p.id]-n));Nature.play('harvest');
+        S.text(x,y-61,F.data[p.id].name+'入库 +'+(s.bag[p.id]-n));Nature.play('harvest');
         Hearth.enjoy(s,'harvest',2);
       }
-      if(result==='full')flash('先腾点地方吧，收成还在田里。');
+      if(result==='full')flash('这畦要 '+(F.cropYield(s)+Number(s.full>0))+' 格，仓库还空 '+Warehouse.free(s)+' 格。菜还在地里。',3400);
       if(result==='water'){S.splash(x,y);S.text(x,y-60,'浇好水了','#e5fcff');Nature.play('water')}
     }
     sync();
-  },face);
+  }
+  if(k){
+    const face=s.x>x?-1:1;
+    S.go(x-face*48,y+79,act,face);
+  }else S.queuePlot(i,act);
 }
 async function beginFishing(id){
   if(!Angling.spots[id]||sleeping)return;
@@ -314,6 +338,7 @@ async function beginFishing(id){
 }
 function way(kind,arg){
   if(sleeping||!s)return;
+  if(kind!=='plot')S.cancelPlots();
   close();
   if(kind==='rareCare'){P.actions.rareCare(arg);return}
   if(kind==='chime'){Nature.play('bell');S.text(396,346,'叮铃','#fff9ce');return}
@@ -326,7 +351,7 @@ function way(kind,arg){
     if(!a)return;
     const face=s.x>a.x?-1:1;
     S.go(a.x-52*face,a.y+19,()=>{
-      const o=Life.gather(s,a.key);if(!o)return;
+      const o=Life.gather(s,a.key);if(!o){if(Warehouse.free(s)<a.n)flash('仓库放不下，先留在这里。');return}
       if(Hearth.remember(s,o.id)){S.call();flash('手记里多了一张和'+s.dog+'的画。',2700)}
       S.work();Nature.play('harvest');S.text(o.x,o.y-72,F.data[o.id].name+' +'+o.n);sync();
     },face);
@@ -406,7 +431,8 @@ function help(){
     '<div class="note"><p>点地面散步，点人和物品互动。拖动画面看四周，双指或滚轮缩放。电脑也能用方向键、WASD 或空格收线。</p>'+
     '<p>在小院点成熟的菜收获，点空地选种子。浇水会长得快些。太阳、雨雪和换季都不会毁了收成。</p>'+
     '<p>鸡群和小猪住在风车牧场。种甜玉米喂鸡，给小猪留根胡萝卜。镇上也卖饲料。食槽能放三天的口粮，空着它们也能自己找吃的。</p>'+
-    '<p>背篓里能留出晚饭。走过木桥去镇上，把多的东西卖掉。想省脚程，也能点地图直接去。</p>'+
+    '<p>收成自动入库，周转区的东西能直接用。点背篓留菜，或去仓库把不想卖的收成转到保管区。点上方地名就能换地方。</p>'+
+    '<p>从白帆渡口乘船，点红旗驶向浮标。到站后可以撒网、收网。船越大，每天能捕的趟数越多，网越大，每趟带回的海鲜越多。看风景不限次数。</p>'+
     '<p>点上方地名，能看到附近所有去处。打开手记，翻到「等一树花开」，在山坡种树、画小鹿，或看看邻居寄来的礼物。伙伴里能领养橘猫。</p>'+
     '<p>在手记里进牧场领第一只小鸡，到云上梯田种向日葵。手磨能做饲料，攒够建材还能开工坊、盖城堡。种子、订单和成熟的花都可以等你。</p>'+
     '<p>手记里的「国王的家」可以看满级庄园。点「经营账本」看收支，去山麓工场做建材。选好钓位，随时能下竿，每天带走几条由钓位等级决定。</p>'+
@@ -470,6 +496,9 @@ document.addEventListener('click',e=>{
   const id=el.dataset.act;
   if(!modal.hidden&&!panel.contains(el))return;
   worldClock();if(!el.isConnected)return;
+  if(screen==='journal'&&id!=='bookJump'&&id!=='close'){
+    bookmark={act:id,id:el.dataset.id,offset:el.getBoundingClientRect().top-panel.getBoundingClientRect().top};
+  }
   if(id!=='sound')Nature.play('click');
   if(Object.hasOwn(commands,id))commands[id](el.dataset.id);
   if(mode==='play'&&id!=='restore'){updateHUD();save()}
@@ -531,6 +560,7 @@ document.addEventListener('keyup',e=>pressed.delete(e.code));
 window.addEventListener('blur',()=>{pressed.clear();touch.clear();save()});
 function hide(){
   if(!suspended){save();suspended=true}
+  S.cancelPlots();
   time=0;pressed.clear();touch.clear();
 }
 function resume(){
@@ -538,8 +568,9 @@ function resume(){
   if(mode!=='play'||!s||KingVisit.active())return;
   const before=Homecoming.before(s);
   worldClock();Homecoming.after(s,before);
+  if(screen==='journal')P.actions.journal();
   sync();
-  if(Homecoming.headline(s))flash(Homecoming.headline(s)+'。点手记看收获清单。',3900);
+  if(Homecoming.headline(s)&&!viewing&&!s.wandering&&modal.hidden&&!Fishing.active())flash(Homecoming.headline(s)+'。点手记看收获清单。',3200);
 }
 document.addEventListener('visibilitychange',()=>document.hidden?hide():resume());
 window.addEventListener('pagehide',hide);window.addEventListener('pageshow',resume);
@@ -554,18 +585,29 @@ if(window.visualViewport){
 // 山谷时钟按实际毫秒推进。动画只取短帧；阅读、钓鱼、切后台都不能重置或拨快日期。
 function worldClock(){
   if(mode!=='play'||!s||suspended||KingVisit.active())return;
-  const before=Math.floor(s.minute),hour=Math.floor(s.minute/60);
+  const before=Math.floor(s.minute),hour=Math.floor(s.minute/60),second=Math.floor(s.minute*F.minuteMs/1000);
   const {days}=F.away(s);
+  if((screen==='rare'||screen==='rareCare')&&second!==Math.floor(s.minute*F.minuteMs/1000)){
+    const next=panel.querySelector('[data-next-meal]');
+    if(next)next.textContent=F.realTime(1440-s.minute);
+  }
   if(days||before!==Math.floor(s.minute)){
     const note=$('#worldClock');
     if(note)note.textContent=F.clock(s)+'　离午夜还有 '+F.realTime(1440-s.minute);
+    if(screen==='story'&&(days||F.inHours({minute:before},'bridge')!==F.inHours(s,'bridge')))P.actions.story();
+    if(screen==='lake'&&(days||F.inHours({minute:before},'lake')!==F.inHours(s,'lake')))P.actions.lake();
+    if(!modal.hidden)for(const el of panel.querySelectorAll('[data-hours]')){
+      el.textContent=F.localWindow(s,el.dataset.hours,Date.now(),Number(el.dataset.round||0));
+    }
     if(days){
       // 过午夜旧货价和确认数量可能失效，回到场景后再选，保留输入中的信件和小游戏。
+      if(screen==='journal')P.actions.journal();
       if(!modal.hidden&&screen==='rare')P.actions.rare();
-      if(!modal.hidden&&screen==='rareCare'&&!$('#rareName'))close();
-      if(!modal.hidden&&/^(market-|daily|orderPreview|sellCheck|pastureMarket|quotes|terraceCrop|shopStore|wheatStore|weather|haul|bag|recipe|coop|warehouse)/.test(screen))close();
+      if(!modal.hidden&&screen==='rareCare'&&!$('#rareName'))P.actions.rareCare(panel.querySelector('[data-rare-id]')?.dataset.rareId);
+      if(!modal.hidden&&/^(market-|daily|orderPreview|sellCheck|pasture-market|quotes|terraceCrop|shopStore|wheatStore|weather|haul|bag|recipe|coop|warehouse|outlook|tomorrowField|packLook)/.test(screen))close();
+      if(screen==='seaGear'||screen==='coast')P.actions[screen]();
       S.stop();S.refresh();updateHUD();
-      flash('山谷到了第 '+s.day+' 天，卖货次数和带鱼名额都恢复了。',3200);
+      if(!viewing&&!s.wandering&&modal.hidden&&!Fishing.active())flash('山谷到了第 '+s.day+' 天，卖货加成和捕鱼名额都恢复了。',3000);
     }else if(s.place==='village'&&hour!==Math.floor(s.minute/60)&&!Fishing.active())Nature.play('bell');
     save();
   }

@@ -1,5 +1,5 @@
 // 版本与安装目录共同确定缓存名字。整批下载成功之后才切换，保留正在玩的旧页面。
-const version='evening-breeze-yard-151c-'+self.registration.scope;
+const version='evening-breeze-yard-160a-'+self.registration.scope;
 const scenes=["cottage","yard","village","wood","meadow","brook","fishing-dock","fishing-bridge","fishing-pool",
   "garden","lake","ranch","terrace","wheat","kingdom","works"];
 const art=["cover","cover-phone","liuyi","actors-animals","actors-people","locals","farmyard","seated","tackle",
@@ -17,7 +17,7 @@ const files=['./',...["index.html","first-view.js","app.js","farm.js","scene.js"
   "warehouse.css","haul.js","haul.css","hopes.js","king-guide.js","king-guide.css","king-visit.js","king-visit.css","management.css","outlook.js",
   "rare.js","rare.css","coast.js","coast.css","tide.js","tide.css","sailing.js","sailing.css","hunting.js","hunting.css",
   "works.js","works.css","ledger.js","gear.js","gear.css","hopes.css","tiers.js","tiers-book.js","tiers.css","caravan.js",
-  "caravan.css","puzzle.js","puzzle.css","crown.js","yearbook.js","yearbook.css","homecoming.js","homecoming.css",
+  "caravan.css","puzzle.js","puzzle.css","crown.js","skyline.js","yearbook.js","yearbook.css","homecoming.js","homecoming.css",
   "requests.js","trail.js","trail.css","lake-book.js","ranch-book.js","terrace-book.js","workshop-book.js",
   "lake.css","ranch.css","terrace.css","workshop.css","stargaze.css","postcard.css","reunion.css","countryside.css",
   "manifest.webmanifest","assets/icon.png","assets/cluck.mp3","assets/greeting.mp3","assets/rooster.mp3",

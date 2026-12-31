@@ -208,7 +208,7 @@
       }).join('');
       page('caravanPlan','备货与同行',banner(q,q.line)+
         '<div class="cv-section">挑一张送货单</div><div class="cv-choices">'+loadout+'</div>'+
-        '<div class="cv-chips">'+needs+'</div>'+small('手头可用 / 要带走的。留菜和仓库里的物品都不动。')+
+        '<div class="cv-chips">'+needs+'</div>'+small('可用 / 要带走的。周转区的货能直接装车，留菜和保管区的物品不动。')+
         '<div class="cv-section">请一位伙伴带队</div><div class="cv-friends">'+partners+'</div>'+
         p(allies[ally][0]+'。'+allies[ally][2])+small('现实路程'+timing(a)+'，不含等回信的时间。')+
         controls(home(),open?btn('caravanCheck',ok?'核对货单':'还缺货物','primary',key,!ok):

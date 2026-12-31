@@ -79,7 +79,7 @@ def snapshot(p,local,mode):
     return dict(sample,requests=len(items),bytes=sum(v['bytes'] for v in items),files=items)
 
 
-def home(p,resume=False):
+def home(p,version,resume=False):
     p.locator(".begin[data-act=start]").tap()
     if not resume:
         p.locator('[data-act="role"][data-id="girl"]').tap()
@@ -88,11 +88,11 @@ def home(p,resume=False):
         p.locator('[data-act="confirm"]').tap()
     p.wait_for_selector("#world:visible")
     p.wait_for_selector("#modal",state="hidden")
-    p.wait_for_function("""()=>{
+    p.wait_for_function("""version=>{
       const s=JSON.parse(localStorage.getItem(Farm.key));
       return s&&s.place==='cottage'&&s.name==='海风'&&s.dog==='杏子'&&s.role==='girl'&&s.coins===20&&
-        Farm.validate(s).v===6&&Air.imageFor(s).naturalWidth>0;
-    }""")
+        s.v===version&&Farm.validate(s).v===version&&Air.imageFor(s).naturalWidth>0;
+    }""",arg=version)
 
 
 def run(b,engine,url,folder,old,mode):
@@ -148,10 +148,10 @@ def run(b,engine,url,folder,old,mode):
             return report
         assert report["ready"],report["button"]
         if mode in ("hold","fail"):assert len(set(hits))>=3,hits
-        home(p)
+        home(p,6 if old else 7)
         release()
         p.reload(wait_until="domcontentloaded")
-        home(p,True)
+        home(p,6 if old else 7,True)
         assert not errors,errors
         print(engine,which,mode,"触屏选人、进小屋、刷新并读回玩家和金毛名字通过",flush=True)
         return report

@@ -126,7 +126,12 @@ def play(g,raw,before,show_day=False):
     for k,n in (("stone",60),("beam",35),("brick",60)):
         assert after["ranch"]["stock"][k]==before["ranch"]["stock"][k]-n
     assert after["terrace"]["stock"]["lotus"]==before["terrace"]["stock"]["lotus"]-2
-    assert after["warehouse"]==before["warehouse"] and after["kept"]==before["kept"]
+    warehouse=json.loads(json.dumps(before["warehouse"]))
+    for k,n in (("wood",50),("stone",60),("beam",35),("brick",60),("lotus",2)):
+        in_use=warehouse["fresh"].get(k,0)
+        if in_use>n:warehouse["fresh"][k]=in_use-n
+        else:warehouse["fresh"].pop(k,None)
+    assert after["warehouse"]==warehouse and after["kept"]==before["kept"]
 
     c("leaveView");c("places");c("way","travel-throne")
     u("s.place==='throne'&&!document.querySelector('#fade').className")

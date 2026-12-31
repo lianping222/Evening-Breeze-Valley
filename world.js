@@ -169,6 +169,13 @@
       list.push({kind:'clear',label:'开荒',arg:'',icon:'axe',x,y:y-62,fx:x,fy:y+82,key:'clear-',rect:[x-78,y-70,x+78,y+53]});
     }
     for(const p of list){
+      if(p.kind==='travel'){
+        if(p.arg==='coast')p.label='去渡口撒网';
+        if(p.arg==='ranch'&&window.Ranch?.eggCount(s))p.label='去牧场捡蛋';
+        if(p.arg==='yard'&&s.plots.slice(0,s.yardPlots).some(F.ripe))p.label='去小院收菜';
+        if(p.arg==='lake')p.label='去湖畔观星';
+        if(p.arg==='works'&&window.Works?.ready(s))p.label='去工场领料';
+      }
       if(p.kind==='worksSite'&&window.Works){
         const n=window.Works.ready(s,p.arg);
         if(n)p.label+=' · '+n;

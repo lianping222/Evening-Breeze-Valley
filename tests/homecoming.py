@@ -35,7 +35,8 @@ def play(g):
     assert "chicks" in rows() and "eggs" in rows()
     g.shot("homecoming")
     assert "8 枚" in p.locator('[data-home="eggs"]').inner_text()
-    item("eggs");g.page("coop")
+    item("eggs");g.page("pen")
+    assert p.locator('#panel h2').inner_text()=="鸡舍" and g.state()["place"]=="ranch"
     assert g.state()["bag"]==before["bag"] and g.state()["eggs"]==8
     c("collect");u("s.bag.egg===8&&!s.eggs")
     show()

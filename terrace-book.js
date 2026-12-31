@@ -99,14 +99,15 @@
     }
     function terracePick(key){
       const [i,j]=key.split(':').map(Number),o=T.harvest(state(),i,j);
-      if(o)finish('harvest',()=>field(i),T.crops[o.id].name+' × '+o.n+'，留种一包。');
+      if(o)finish('harvest',()=>field(i),T.crops[o.id].name+'入库 '+o.n+' 份，留种一包。');
+      else ui.flash('仓库放不下，收成还在梯田。');
     }
     function shelf(seeds){
       const s=state(),a=s.terrace;
       if(s.place!=='terrace')return at(()=>shelf(seeds));
       const cards=T.ids.map((id,i)=>{
         const d=T.crops[id],n=seeds?a.seeds[id]:a.stock[id];
-        const text=seeds?d.rarity+' · '+d.days+' 天 · '+n+' 包':n+' 份 · '+T.quote(s,id)+' 金币 / 份';
+        const text=seeds?d.rarity+' · '+d.days+' 天 · '+n+' 包':n+' 份 · 底价 '+T.quote(s,id)+' 金币 / 份';
         return tile('terraceCrop',(seeds?'seed':'basket')+':'+id,id,d.name,text,!n?'muted':'');
       }).join('');
       const line=seeds?'上山散步时，记得看看脚下。':'卖给货郎，或换成城堡用的材料。';
@@ -126,8 +127,8 @@
           btn('field','去看'+T.fields[i].name,'soft',i);
         action=p(T.available(s,id)?'手上有 '+s.coins+' 金币。':'开垦'+T.fields[i].name+'后能买到，散步时捡到的现在就能种。')+controls(buy);
       }else{
-        action=p('今天每份 '+price+' 金币，手上还有 '+n+' 份。')+
-          saleHint(s)+controls(btn('terraceSell','卖 1 份 · '+price,'primary',id,!n||!Haul.canSell(s)),n>1?btn('terraceSell','卖完 · '+n*price+' 金币','soft',id+':all',!Haul.canSell(s)):'')+
+        action=p('今天每份底价 '+price+' 金币，手上还有 '+n+' 份。')+
+          saleHint(s)+controls(btn('terraceSell','卖 1 份 · '+Haul.proceeds(s,price),'primary',id,!n||!Haul.canSell(s)),n>1?btn('terraceSell','卖完 · '+Haul.proceeds(s,n*price)+' 金币','soft',id+':all',!Haul.canSell(s)):'')+
           p('一份能换'+costText(d.trade)+'。')+controls(btn('terraceTrade','换 1 份，送去牧场','soft',id,!n));
       }
       const memory=a.first[id]?'<div class="terrace-memory">第 '+a.first[id]+' 天，第一次收获。'+d.text+'</div>':'';

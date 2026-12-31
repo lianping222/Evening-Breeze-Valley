@@ -31,7 +31,7 @@ def play(g,engine):
                     'hens','chicks','pig','garden','wheat','terrace','ranch','works','gear','piers','tiers','warehouse',
                     'haul','workshop','stars','coast','rare','hunting','tide','sailing','album','flags','diary','ledger'):
             assert after[key]==before[key],key
-        assert after["v"]==6 and not after.get("demo")
+        assert after["v"]==7 and after["fleet"]==before["fleet"] and not after.get("demo")
         assert after["crown"]["royal"]==0 and after["crown"]["parts"]==[]
         assert after["crown"]["start"]==before["crown"]["start"]
 

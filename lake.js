@@ -47,7 +47,7 @@
   const dishes=['scrambled','pie','creamy'];
   const stars=s=>window.Stargaze?.count(s)||0;
   const stage=s=>!s.lake?.opened?0:s.lake.nights.some(Boolean)?6:1+s.lake.work.length;
-  const evening=s=>s.minute>=1230||s.minute<300;
+  const evening=s=>F.inHours(s,'lake');
   const active=s=>!!s.lake?.host&&(s.lake.host===s.day||s.minute<300&&s.lake.host===s.day-1);
   const party=s=>s.place==='lake'&&active(s)&&evening(s);
   const color=(s,i)=>s.lake?.work?.[i]?.choice||0;

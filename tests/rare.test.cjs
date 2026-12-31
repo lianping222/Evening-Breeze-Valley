@@ -17,6 +17,7 @@ function readyFarm(){
 }
 function harvest(s,n){
   while(s.harvests<n){
+    if(Warehouse.free(s)<F.cropYield(s))assert.ok(Warehouse.bulk(s,'bag','out'));
     assert.ok(F.plant(s,0,'carrot'));F.advance(s,F.data.carrot.time);
     assert.equal(F.tend(s,0),'harvest');
   }
@@ -35,6 +36,7 @@ function sail(s,n){
 }
 function family(){
   const s=readyFarm();harvest(s,20);chart(s,8);sail(s,3);
+  Warehouse.bulk(s,'bag','out');
   for(const [a,b,n] of [['rabbit','puffin',3],['quail','otter',7],['peacock','seal',1]]){
     for(const k of [a,b]){
       assert.ok(R.adopt(s,k));assert.ok(R.feed(s,k,n,true));
@@ -93,6 +95,23 @@ test('午夜才吃一份，空槽保留库存和天数，补喂从下一次午�
   F.advance(s,4320);assert.deepEqual(state(),[0,3,3]);reload(s);
 });
 
+test('照料和伙伴册都按餐数显示，午夜前添一餐，现实 20 秒后产出一份，没粮可安心休息',()=>{
+  const s=readyFarm();s.bag.carrot=8;assert.ok(R.adopt(s,'rabbit'));F.advance(s,1439-s.minute);
+  assert.ok(R.feed(s,'rabbit',1));
+  let body='';
+  const book=R.actions({show:(id,title,page)=>body=page,html:t=>t,btn:(id,t)=>t,controls:(...a)=>a.join('')},()=>s);
+  for(const open of [()=>book.rare('land'),()=>book.rareCare('rabbit')]){
+    open();assert.match(body,/还剩 1 餐/);assert.match(body,/data-next-meal>20 秒/);
+    assert.doesNotMatch(body,/天粮|够吃 1 天/);
+  }
+  assert.match(body,/data-rare-id="rabbit"/);
+  F.tick(s,20);book.rareCare('rabbit');
+  assert.match(body,/食槽空了/);assert.match(body,/雪绒毛 × 1/);assert.match(body,/data-next-meal>约 8 小时/);
+  assert.ok(R.feed(s,'rabbit',7));book.rareCare('rabbit');
+  assert.match(body,/还剩 7 餐/);assert.doesNotMatch(body,/买 1 餐|放 1 餐/);
+  book.rare('land');assert.match(body,/1 \/ 3 餐/);reload(s);
+});
+
 test('两条路线同时备满七天，长期离线和逐日推进结果相同，回拨时钟不重复发放',()=>{
   let s=family();
   const before=clone(s.rare),bag=clone(s.bag),cost=R.ids.reduce((n,k)=>n+R.animals[k].cost*7,0);
@@ -111,6 +130,16 @@ test('两条路线同时备满七天，长期离线和逐日推进结果相同�
   }
   assert.ok(!R.feed(s,'seal',1,true));
   F.away(s,start);F.away(s,end);assert.deepEqual(s.rare,split.rare);reload(s);
+});
+
+test('每餐用两份的伙伴，照料按钮标出实际用量，切换日期后伙伴册停在原页签',()=>{
+  const s=family();s.bag.trout=15;assert.ok(F.reserve(s,'trout',2));
+  let body='';
+  const book=R.actions({show:(id,title,page)=>body=page,html:t=>t,btn:(id,t)=>t,controls:(...a)=>a.join('')},()=>s);
+  book.rareCare('seal');assert.match(body,/放 6 餐 · 12 份/);
+  assert.ok(R.feed(s,'seal',6));F.advance(s,1440);book.rare();
+  assert.match(body,/小白海豹/);assert.match(body,/还剩 5 餐/);
+  assert.equal(s.bag.trout,3);assert.equal(s.kept.trout,2);reload(s);
 });
 
 test('预留的菜和鱼不进食槽。多份日粮整批扣除，手写货单同步减少，旧档保留原预留',()=>{
@@ -133,24 +162,24 @@ test('预留的菜和鱼不进食槽。多份日粮整批扣除，手写货单�
   reload(all);
 });
 
-test('六种产物按整批入账，和普通赶集共用五笔限额，次日才能续卖',()=>{
+test('六种产物按整批入账，和普通赶集共用前五笔加成，余下照常卖',()=>{
   let s=family();s.bag.tomato=2;assert.ok(F.travel(s,'village',700,600));
   const balance=s.coins,ordinary=H.sell(s,'tomato',1);assert.ok(ordinary);
-  let sum=ordinary;
+  let sum=ordinary,qualified=F.price(s,'tomato');
   const batches=[['rabbit','fluff',3,10],['puffin','seaGlass',3,13],['quail','speckle',7,14],
     ['otter','seaPearl',7,22],['peacock','plume',1,28],['seal','iceBloom',1,36]];
   for(const [k,key,n,price] of batches){
-    if(!H.left(s)){
-      const before=clone(s);assert.equal(R.sell(s,k),0);assert.deepEqual(s,before);
-      F.newDay(s);assert.equal(H.left(s),5);
-    }
     const left=H.left(s),page=s.ledger.pages[0],sales=page.sales;
-    assert.equal(R.sell(s,k),n*price);sum+=n*price;assert.equal(R.sell(s,k),0);
-    assert.equal(page.sold[key],n);assert.equal(page.sales,sales+n*price);
-    assert.equal(H.left(s),left-1);assert.equal(s.rare[k].stock,0);
+    const base=n*price,before=Math.ceil(qualified/10);
+    if(left)qualified+=base;
+    const paid=base+Math.ceil(qualified/10)-before;
+    assert.equal(R.sell(s,k),paid);sum+=paid;assert.equal(R.sell(s,k),0);
+    assert.equal(page.sold[key],n);assert.equal(page.sales,sales+paid);
+    assert.equal(H.left(s),Math.max(0,left-1));assert.equal(s.rare[k].stock,0);
     assert.equal(s.rare[k].days,n);assert.equal(s.sold,sum);assert.equal(s.coins,balance+sum);
     s=reload(s);
   }
+  assert.equal(H.trips(s),7);F.newDay(s);assert.equal(H.left(s),5);
 });
 
 test('非法投喂、未领养、余额不足和收入溢出均不扣钱、不吞库存、不用销售次数',()=>{

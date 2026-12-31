@@ -4,7 +4,7 @@
   const F=window.Farm,limit=5,max=100000000;
   const tiers=[
     {name:'小背篓',icon:'creel',size:12,cost:{}},
-    {name:'大背篓',icon:'largeCreel',size:30,cost:{coins:30,wood:3}},
+    {name:'大背篓',icon:'largeCreel',size:30,cost:{coins:68,wood:6}},
     {name:'手推车',icon:'handcart',size:60,cost:{coins:108,wood:8,brick:6,stone:4}},
     {name:'牛车',icon:'oxcart',size:150,cost:{coins:295,wood:16,beam:8,stone:12,wool:4}},
     {name:'马车',icon:'carriage',size:360,cost:{coins:680,wood:26,brick:28,beam:18,stone:24,wool:10}}
@@ -18,10 +18,20 @@
   const title=s=>tier(s).name;
   const icon=s=>tier(s).icon;
   const trips=s=>s.haul?.trip||0;
-  const left=s=>limit-trips(s);
-  const canSell=s=>left(s)>0;
-  function sold(s){
-    if(!s.haul||!canSell(s))return false;
+  const left=s=>Math.max(0,limit-trips(s));
+  const canSell=s=>!!s.haul&&valid(s.haul.trip,max-1);
+  // 前五笔的合计原价乘 10% 后向上取整。只发本次新增的差额，拆卖也只取整一次。
+  function bonus(s,base,day=s.day){
+    if(!base||day===s.day&&!left(s))return 0;
+    const rest=day===s.day?s.haul.remainder||0:0;
+    return Math.ceil((base+rest)/10)-Math.ceil(rest/10);
+  }
+  const proceeds=(s,base,day=s.day)=>base+bonus(s,base,day);
+  function sold(s,base){
+    if(!canSell(s)||!valid(base,max)||!base)return false;
+    const rest=((s.haul.remainder||0)+base)%10;
+    if(left(s)>1&&rest)s.haul.remainder=rest;
+    else delete s.haul.remainder;
     s.haul.trip++;return true;
   }
   const sum=pack=>Object.values(pack).reduce((n,v)=>n+v,0);
@@ -36,8 +46,12 @@
   function validate(raw,s){
     const check=ok=>{if(!ok)throw Error('赶集的货单不完整。')};
     check(raw&&valid(raw.level,tiers.length)&&raw.level>0&&unlocked(s,raw.level));
-    check(['auto','manual'].includes(raw.mode)&&valid(raw.trip,limit));
+    check(['auto','manual'].includes(raw.mode)&&valid(raw.trip,max)&&raw.trip<=limit+s.sold);
     const h={...create(),level:raw.level,mode:raw.mode,trip:raw.trip};
+    if(raw.remainder!==undefined){
+      check(h.trip>0&&h.trip<limit&&valid(raw.remainder,9)&&raw.remainder>0);
+      h.remainder=raw.remainder;
+    }
     for(const field of ['plan','load']){
       const pack=raw[field],size=tiers[h.level-1].size;
       check(pack&&typeof pack==='object'&&!Array.isArray(pack));
@@ -75,14 +89,15 @@
     return Object.fromEntries(F.ids.map(k=>[k,Math.min(F.available(s,k),pack[k]||0)]));
   }
   const count=s=>sum(list(s));
-  const value=s=>price(s,list(s));
+  const baseValue=s=>price(s,list(s));
+  const value=s=>proceeds(s,baseValue(s));
   function depart(s,from,to){
     if(!s.haul||from===to)return;
     s.haul.load=to==='village'?preview(s):{};
   }
   function morning(s){
     if(!s.haul)return;
-    s.haul.trip=0;
+    s.haul.trip=0;delete s.haul.remainder;
   }
   function auto(s){
     s.haul.mode='auto';s.haul.plan={};
@@ -108,29 +123,31 @@
     if(!s.haul||!town(s)||!canSell(s))return 0;
     const pack=list(s),all=k==='all';
     if(all?n!==undefined:!F.ids.includes(k)||n!==undefined&&(!valid(n,pack[k])||!n))return 0;
-    const out=all?pack:{[k]:n??pack[k]},v=price(s,out);
-    if(!v||!valid(s.coins+v,max)||!valid(s.sold+v,max))return 0;
-    // 在整笔交易校验完后逐项走原来的卖货逻辑。按卖前装载量扣，避免库存同步时重复扣同一份。
+    const out=all?Object.fromEntries(Object.entries(pack).filter(([,qty])=>qty)):{[k]:n??pack[k]};
+    const v=F.sellPack(s,out);
+    if(!v)return 0;
+    // 按卖前装载量扣，避免库存同步时重复扣同一份。
     for(const [id,qty] of Object.entries(out))if(qty){
-      F.sell(s,id,qty);
       const left=pack[id]-qty;
       if(left)s.haul.load[id]=left;else delete s.haul.load[id];
     }
-    sold(s);return v;
+    return v;
   }
   const next=s=>tiers[level(s)]||null;
-  const canUpgrade=s=>!!next(s)&&unlocked(s,level(s)+1)&&window.Ranch.afford(s,next(s).cost);
+  // 只在第一次换大背篓时检查，不用新条件重新审核旧档里已经买好的运具。
+  function basket(s){
+    const plots=12,sales=240;
+    return {ready:level(s)>1||s.harvests>=plots||s.sold>=sales,
+      text:'累计收菜 '+s.harvests+' / '+plots+' 畦，或卖货收入 '+s.sold+' / '+sales+' 金币'};
+  }
+  const canUpgrade=s=>!!next(s)&&basket(s).ready&&unlocked(s,level(s)+1)&&window.Ranch.afford(s,next(s).cost);
   function upgrade(s){
     if(!canUpgrade(s))return false;
     const to=next(s);
     for(const [k,n] of Object.entries(to.cost)){
       if(k==='coins')s.coins-=n;
       else if(k==='wood')F.take(s,k,n);
-      else{
-        const box=s.ranch.stock,part=Math.min(box[k],n);
-        box[k]-=part;
-        if(k==='wool')s.pasture.wool-=n-part;
-      }
+      else window.Ranch.spendResource(s,k,n);
     }
     s.haul.level++;reconcile(s);
     F.note(s,'添置了'+to.name+'。下次赶集，一趟能带 '+to.size+' 份收成。');
@@ -143,16 +160,20 @@
     const note=t=>'<p class="haul-note">'+t+'</p>';
     const back=()=>btn('haul','回货单','sub');
     const market=()=>btn('toMarket',town(state())?'回摊位':'去赶集','primary','sell');
-    const guide=s=>note('每天最多成交 '+limit+' 次，今天还剩 '+left(s)+' 次。卖一份、一种或一整车各算一次。买东西不限次数。');
+    const guide=s=>note('全谷每天前 '+limit+' 笔合计多得 10%，总加成向上取整。'+
+      (left(s)?'今天还剩 '+left(s)+' 笔加成。':'今天的加成已用完。')+
+      '整车一起卖只算一笔，之后按原价照常卖。');
     const group=(pack,f)=>Object.entries(pack).filter(([,n])=>n>0).map(([k,n])=>f(k,n)).join('');
     const chips=pack=>'<div class="haul-chips">'+group(pack,(k,n)=>'<span>'+item(k)+F.data[k].name+' × '+n+'</span>')+'</div>';
     function summary(s,pack,caption){
-      const n=sum(pack),size=capacity(s);
+      const n=sum(pack),size=capacity(s),base=price(s,pack),extra=bonus(s,base);
       return '<div class="haul-hero">'+item(icon(s))+'<div><b>'+title(s)+' · '+n+' / '+size+' 份</b>'+
-        '<small>'+caption+' · '+price(s,pack)+' 金币</small><div class="haul-meter"><i style="width:'+100*n/size+'%"></i></div></div></div>';
+        '<small>'+caption+' · '+(base+extra)+' 金币'+(extra?'（含加成 '+extra+'）':'')+'</small><div class="haul-meter"><i style="width:'+100*n/size+'%"></i></div></div></div>';
     }
     function totalLine(s){
-      return '<div class="haul-counts">普通物品 '+total(s)+' 份 · 留在家 '+held(s)+' 份 · 未装 '+(total(s)-held(s)-count(s))+' 份</div>';
+      const all=total(s),kept=held(s),fresh=F.ids.reduce((n,k)=>n+window.Warehouse.fresh(s,k),0);
+      return '<div class="haul-counts">普通货物共 '+all+' 份'+(fresh?'（含周转区 '+fresh+' 份）':'')+
+        ' · 已预留 '+kept+' 份 · 另有 '+(all-kept-count(s))+' 份未装</div>';
     }
     function haul(){
       const s=state(),pack=list(s),n=count(s),plan=preview(s);
@@ -180,7 +201,7 @@
         controls(btn('haulMode','按价值自动装',manualMode?'soft':'primary','auto'),
           btn('haulMode','手动挑',manualMode?'primary':'soft','manual'),btn('haulMode','清单重写','sub','clear'))+
         note(manualMode?'货单已占 '+planned+' / '+capacity(s)+' 格。缺货的格子留空，下一趟还按这个数量装。':'先装单价高的。改成手动后，可以自己定数量。')+
-        (rows||note('去田里收点菜，也可以从仓库里取出一些。'))+
+        (rows||note('去田里收点菜，也可以从保管区取些货。'))+
         '<div class="sticky-foot">'+controls(back(),btn('warehouse','仓库','sub'),town(s)?againButton(s):market())+'</div>');
     }
     function haulMode(mode){
@@ -206,9 +227,11 @@
           return '<span class="'+(have>=n?'ok':'')+'">'+item(k==='coins'?'coin':k)+r.labels[k]+' '+have+' / '+n+'</span>';
         }).join('');
         const gate=unlocked(s,i+1)?'':i===3?'城堡里先建好风车磨坊。':'先把城堡的六座建筑都建好。';
+        const progress=i===1?basket(s):null;
         body=note('换成'+to.name+'，一趟多带 '+(to.size-capacity(s))+' 份。'+gate)+
+          (progress?note((progress.ready?'已达成 · ':'满足一项就行 · ')+progress.text+'。'):'')+
           '<div class="haul-chips">'+requirements+'</div>'+
-          note('手头可用 / 所需。留菜和库里的东西不会扣。'+(town(s)?'本趟不补货，下一趟就能用上。':''))+
+          note('可用 / 所需。周转区的货可以用，预留和保管的物资不动。'+(town(s)?'本趟不补货，下一趟就能用上。':''))+
           controls(btn('haulUpgrade','换成'+to.name,'primary','',!canUpgrade(s)),gate?btn('castle','去城堡'):'');
       }
       page('haulGear','添一件赶集的家当',ladder+body+controls(back(),btn('ranchStock','材料去哪儿找','sub'),btn('warehouse','仓库','sub')));
@@ -237,5 +260,5 @@
       haulGear,haulUpgrade,haulReturn,haulAgain};
   }
   window.Haul={tiers,limit,create,validate,level,capacity,title,icon,trips,left,canSell,sold,total,held,
-    list,count,value,preview,depart,morning,reconcile,auto,manual,set,canReturn,sell,next,canUpgrade,upgrade,book};
+    list,count,baseValue,value,bonus,proceeds,preview,depart,morning,reconcile,auto,manual,set,canReturn,sell,next,basket,canUpgrade,upgrade,book};
 })();

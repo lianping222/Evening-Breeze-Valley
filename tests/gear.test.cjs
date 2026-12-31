@@ -64,8 +64,9 @@ test('每次按 1、3、6、10 畦照料，选点后优先邻近，跳过空地�
   F.travel(s,'terrace',609,600);assert.equal(G.use(s,'can').done.length,0);
 });
 
-test('批量收菜按真实收成和饱腹加成逐畦结算，溢出的留在原地，梯田、麦坡、仓库和留菜不变',()=>{
+test('批量收菜按熟练度和饱腹逐畦入库，溢出的留在原地，梯田、麦坡、保管区和留菜不变',()=>{
   const s=make();fill(s,true);
+  assert.ok(Warehouse.upgrade(s));
   s.bag.egg=12;s.bag.carrot=7;F.reserve(s,'carrot',5);
   Warehouse.move(s,'egg','in',8);
   for(let i=0;i<3;i++)assert.ok(G.upgrade(s,'sickle'));
@@ -73,9 +74,11 @@ test('批量收菜按真实收成和饱腹加成逐畦结算，溢出的留在�
   s.full=3;
   const result=G.use(s,'sickle');
   assert.equal(result.done.length,10);assert.equal(s.harvests,10);assert.equal(s.full,0);
-  assert.equal(Object.values(result.goods).reduce((n,q)=>n+q,0),23);
+  assert.equal(Object.values(result.goods).reduce((n,q)=>n+q,0),4*2+4*4+2*6+3);
   for(const k of F.crops)assert.equal(s.bag[k]-before.bag[k],result.goods[k]);
-  for(const key of ['warehouse','kept','wheat','terrace'])assert.deepEqual(s[key],before[key]);
+  assert.deepEqual(s.warehouse.stock,before.warehouse.stock);
+  assert.equal(Warehouse.fresh(s),39);
+  for(const key of ['kept','wheat','terrace'])assert.deepEqual(s[key],before[key]);
   assert.deepEqual(G.use(s,'sickle').done,[]);
   fill(s,true);s.bag.tomato=99999999;
   const partial=G.use(s,'sickle');

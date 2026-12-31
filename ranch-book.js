@@ -33,7 +33,7 @@
   const babies=Object.fromEntries(R.ids.map(k=>[k,R.animals[k].baby]));
   const productName=k=>k==='alpaca'?'羊驼绒':k==='pig'?'菌子':label(R.animals[k].product);
   const yieldText=k=>productName(k)+' × 1';
-  const source=k=>k==='duck'?'鸭蛋在背篓里单独装一格。':k==='alpaca'?'剪下的羊驼绒和羊毛放在一起。':
+  const source=k=>k==='duck'?'鸭蛋和鸡蛋分开入库。':k==='alpaca'?'剪下的羊驼绒和羊毛放在一起。':
     k==='pig'?'有时它还会找到一颗黑松露。':'';
   const shared=k=>k==='hen'||k==='pig';
   const resident=a=>a.id<0;
@@ -104,6 +104,7 @@
       S.stop();sync();Nature.play(sound);act();if(msg)flash(msg,2600);
     };
     const failure=()=>flash('再看看材料和今天的收成，进度没有变化。');
+    const noSpace=()=>flash('仓库空位不够，收成还在原处。');
     function cost(s,items){
       const list=goods(items).map(([k,n])=>{
         const have=R.amount(s,k);
@@ -112,7 +113,7 @@
         const [act,text,arg]=supplies[k]||['travel','回家种菜','yard'];
         return btn(act,body+small('缺 '+(n-have)+' · '+text+' ›'),'ranch-price short',arg);
       });
-      return list.length?'<div class="ranch-cost">'+list.join('')+'</div>'+hint('手头可用 / 本次需要。给晚饭留的那份不动。'):p('奥托送来了一车旧木板。头一回加盖鸡舍，木料和工钱都省了。');
+      return list.length?'<div class="ranch-cost">'+list.join('')+'</div>'+hint('可用 / 本次需要。周转区的材料能直接用，保管区和留菜不动。'):p('奥托送来了一车旧木板。头一回加盖鸡舍，木料和工钱都省了。');
     }
     function ranch(){
       if(state().place!=='ranch')return at(ranch);
@@ -164,8 +165,8 @@
       const s=state(),b=R.find(s,+id);if(!b)return;
       const adult=grown(s,b);if(resident(b)||adult&&shared(b.kind))return pen(b.kind);
       const result=adult?R.collect(s,b.id):R.feed(s,b.id,food);
-      if(!result)return failure();
-      const msg=adult?'收下'+amount(result)+'。':b.name+(R.grown(s,b)?'长大了！':'吃饱了。');
+      if(!result)return adult&&R.available(s,b)?noSpace():failure();
+      const msg=adult?amount(result)+'已入库。':b.name+(R.grown(s,b)?'长大了！':'吃饱了。');
       done(adult?'harvest':sounds[b.kind],ranchRound,msg);
     }
     function pen(k){
@@ -187,7 +188,7 @@
         ready&&!shared(k)?btn('ranchCollectAll','收下 '+ready+' 份','primary',k):'')+
         (list?grid(list):p('干草晒得松松软软，等第一只'+babies[k]+'来睡。'))+
         hint('领养的幼崽长大后，'+period(a.period)+'产出'+yieldText(k)+'，最多存三轮。'+source(k))+
-        controls(back(),castleLink(),btn('close','去看看它们','sub')));
+        controls(back(),btn('warehouse','仓库'),castleLink(),btn('close','去看看它们','sub')));
     }
     function ranchUpgrade(k){
       if(!R.ids.includes(k))return;
@@ -261,13 +262,13 @@
     function ranchCollect(id){
       const b=R.find(state(),+id);if(!b)return;
       if(resident(b)||shared(b.kind))return pen(b.kind);
-      const reward=R.collect(state(),+id);if(!reward)return failure();
-      done('harvest',()=>herd(id),'收下了'+amount(reward)+'。');
+      const reward=R.collect(state(),+id);if(!reward)return R.available(state(),b)?noSpace():failure();
+      done('harvest',()=>herd(id),amount(reward)+'已入库。');
     }
     function ranchCollectAll(k){
       if(shared(k))return pen(k);
-      const reward=R.collectAll(state(),k);if(!reward)return failure();
-      done('harvest',()=>pen(k),'收下了'+amount(reward)+'。');
+      const s=state(),reward=R.collectAll(s,k);if(!reward)return R.count(s,k)?noSpace():failure();
+      done('harvest',()=>pen(k),amount(reward)+'已入库。'+(R.count(s,k)?'其余的等有空位再收。':''));
     }
     function ranchOffer(id){
       const s=state(),b=R.find(s,+id);if(!b||resident(b)||!R.grown(s,b))return;
@@ -355,7 +356,7 @@
       done(from<0?'chop':'seed',castle,R.plans[k].name+(from<0?'建好了！':'搬到了'+slotNames[to]+'。'));
     }
     function castleGather(k){
-      const reward=R.gather(state(),k);if(!reward)return failure();
+      const reward=R.gather(state(),k);if(!reward)return R.ready(state(),k)?noSpace():failure();
       done('harvest',()=>castlePlan(k),'收到'+amount(reward)+'。');
     }
     function castleCollect(){
@@ -363,8 +364,10 @@
       for(const k of R.buildings)if(R.ready(s,k)){
         const reward=R.gather(s,k);if(reward)for(const [key,n] of goods(reward))total[key]=(total[key]||0)+n;
       }
-      if(!goods(total).length)return failure();
-      done('harvest',()=>page('castleBasket','城堡里的礼物',stock(total)+p('今天的礼物收好了。明天再来，门口又会有些新东西。')+controls(castleLink(),ranchLink())));
+      const waiting=R.buildings.some(k=>R.ready(s,k));
+      if(!goods(total).length)return waiting?noSpace():failure();
+      const text=waiting?'仓库放不下的礼物还在城堡，腾出空位再来领。':'今天的礼物收好了。明天再来，门口又会有些新东西。';
+      done('harvest',()=>page('castleBasket','城堡里的礼物',stock(total)+p(text)+controls(castleLink(),ranchLink(),btn('warehouse','仓库'))));
     }
     function castleName(){
       page('castleName','城堡叫什么？',field('写在城门上',state().ranch.name,'给城堡取名')+

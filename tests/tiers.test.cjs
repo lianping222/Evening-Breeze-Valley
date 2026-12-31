@@ -17,10 +17,13 @@ function loaded(){
   for(const k of F.ids)s.bag[k]=9000;
   for(const k of R.resources)s.ranch.stock[k]=2000;
   for(const k of M.products)s.workshop.stock[k]=200;
+  // 十二轮早熟麦占满初始 60 格，给后面城堡的产物和五处工坊的批次预留仓位。
+  assert.ok(Warehouse.upgrade(s));assert.equal(Warehouse.capacity(s),240);
   visit(s,'wheat');Wheat.clear(s,0);Wheat.till(s,0);
   for(let i=0;i<12;i++){
-    Wheat.sow(s,0,'early');F.advance(s,2880);Wheat.reap(s,0);
+    assert.ok(Wheat.sow(s,0,'early'));F.advance(s,2880);assert.equal(Wheat.reap(s,0),5);
   }
+  assert.equal(Warehouse.fresh(s,'wheat'),60);
   for(const k of Terrace.ids){
     s.terrace.picked[k]=50;s.terrace.first[k]=s.day;s.terrace.stock[k]=100;
   }
@@ -64,12 +67,12 @@ test('26 处建筑只能逐级修缮，越往上越费材料。最高级、未�
   assert.ok(!T.collect(s));reload(s);
 });
 
-test('预留晚餐与仓库里的木料都不扣，缺一项不动工。当天升级两次只有一份礼物',()=>{
+test('预留晚餐和保管区的木料都不扣，缺一项不动工。当天升级两次只有一份礼物',()=>{
   let s=loaded();s.bag.wood=4;s.bag.egg=3;
-  Warehouse.move(s,'wood','in',1);F.reserve(s,'egg',2);
+  assert.equal(Warehouse.move(s,'wood','in',1),1);F.reserve(s,'egg',2);
   const old=clone(s);
   assert.ok(!T.improve(s,'cottage'));assert.deepEqual(s,old);
-  Warehouse.move(s,'wood','out',1);assert.ok(!T.improve(s,'cottage'));
+  assert.equal(Warehouse.move(s,'wood','out',1),1);assert.ok(!T.improve(s,'cottage'));
   F.reserve(s,'egg',1);assert.ok(T.improve(s,'cottage'));assert.equal(s.bag.egg,1);assert.equal(s.kept.egg,1);
   assert.deepEqual(T.collect(s,'cottage'),{flour:1,milk:1});s=reload(s);
   s.bag.wood=15;s.bag.egg=8;

@@ -52,9 +52,11 @@
   function treat(s,id){
     if(!canTreat(s,id))return false;
     const food=animals[id].food,extra=id==='cow'&&s.pasture.milked===s.day;
-    if(!F.available(s,food)||extra&&s.bag.milk>=limit||!F.take(s,food))return false;
+    const pack={milk:1};
+    if(extra&&(s.bag.milk>=limit||window.Warehouse&&!window.Warehouse.room(s,pack)))return false;
+    if(!F.available(s,food)||!F.take(s,food))return false;
     s.pasture[id+'Treat']=s.day;
-    if(extra)s.bag.milk++;
+    if(extra){s.bag.milk++;window.Warehouse?.received(s,pack)}
     H.enjoy(s,'pasture-'+id,2);
     return true;
   }
@@ -62,26 +64,27 @@
     if(!present(s,id))return 0;
     const p=s.pasture;
     if(id==='cow'&&p.milked!==s.day){
-      const n=2+Number(p.cowTreat===s.day);
-      if(s.bag.milk+n>limit)return 0;
-      s.bag.milk+=n;p.milked=s.day;
+      const n=2+Number(p.cowTreat===s.day),pack={milk:n};
+      if(s.bag.milk+n>limit||window.Warehouse&&!window.Warehouse.room(s,pack))return 0;
+      s.bag.milk+=n;p.milked=s.day;window.Warehouse?.received(s,pack);
       F.record(s,'firstMilk','头一次挤奶。拎回去的时候，瓶子还是暖的。');
       return n;
     }
     if(id==='sheep'&&!untilShearing(s)){
-      const n=1+Number(extraWool(p));
-      p.wool+=n;p.sheared=s.day;
+      const n=1+Number(extraWool(p)),pack={fleece:n};
+      if(p.wool+n>limit||window.Warehouse&&!window.Warehouse.room(s,pack))return 0;
+      p.wool+=n;p.sheared=s.day;window.Warehouse?.received(s,pack);
       F.record(s,'firstFleece','剪下来的羊毛软绵绵的，里面还夹着两根干草。');
       return n;
     }
     return 0;
   }
   function sell(s){
-    if(s.place!=='village'||!s.pasture.wool||window.Haul&&!window.Haul.canSell(s))return 0;
-    const money=s.pasture.wool*quote(s);
-    if(Math.max(s.sold,s.coins)+money>limit)return 0;
-    s.coins+=money;s.sold+=money;window.Ledger?.sale(s,'wool',s.pasture.wool,money);s.pasture.wool=0;window.Haul?.sold(s);
-    return money;
+    if(s.place!=='village'||!s.pasture.wool)return 0;
+    const n=s.pasture.wool;
+    return F.settleSale(s,n*quote(s),{wool:n},()=>{
+      s.pasture.wool=0;window.Warehouse?.consume(s,'fleece',n);
+    });
   }
   function pat(s){
     if(!present(s,'cat'))return false;
@@ -147,7 +150,7 @@
   function book(ui,getState){
     const {item,row,btn,controls,show,flash,sync,travel}=ui;
     const back=()=>btn('pasture','看看其他伙伴','sub');
-    const price=s=>'今天每捆 '+quote(s)+' 金币'+(F.isFair(s)?'，已算上赶集日加价。':'。');
+    const price=s=>'今天每捆底价 '+quote(s)+' 金币'+(F.isFair(s)?'，已算上赶集日加价。':'。');
     const wool=s=>row(item('sheepRest'),'羊毛 · '+s.pasture.wool+' 捆',price(s),
       btn('pastureMarket',s.place==='village'?'卖羊毛':'去卖羊毛','soft'));
     const summary=(s,id)=>{
@@ -209,7 +212,7 @@
       if(s.place!=='village'){travel('village',pastureMarket);return}
       const n=s.pasture.wool;
       show('pasture-market','钟楼集市 · 羊毛',
-        row(item('sheep'),'羊毛 · '+n+' 捆',price(s),'<b>'+n*quote(s)+' 金币</b>')+
+        row(item('sheep'),'羊毛 · '+n+' 捆',price(s),'<b>'+Haul.proceeds(s,n*quote(s))+' 金币</b>')+
         saleHint(s)+controls(btn('pasture','先留着'),btn('pastureSell','卖掉这 '+n+' 捆','primary','',!Haul.canSell(s))));
     }
     return {
@@ -226,15 +229,18 @@
       },
       pastureTreat(id){
         const s=getState();
-        if(!treat(s,id))return;
+        if(!treat(s,id)){
+          if(id==='cow'&&canTreat(s,id)&&s.pasture.milked===s.day)flash('先给鲜奶腾个空位吧，甜玉米还留着。');
+          return;
+        }
         reaction={state:s,id};window.Nature.play('seed');
-        sync();pasture(id);flash(id==='sheep'?'胡萝卜嚼得咔嚓响。':s.pasture.milked===s.day?'多挤的一瓶鲜奶放进背篓了。':'它慢慢嚼起了甜玉米。');
+        sync();pasture(id);flash(id==='sheep'?'胡萝卜嚼得咔嚓响。':s.pasture.milked===s.day?'多挤的一瓶鲜奶已经入库了。':'它慢慢嚼起了甜玉米。');
       },
       pastureCollect(id){
         const n=collect(getState(),id);
-        if(!n)return;
+        if(!n){flash('仓库空位不够，腾出地方再来收吧。');return}
         window.Nature.play('harvest');sync();pasture(id);
-        flash(id==='cow'?'挤了 '+n+' 瓶鲜奶。':'剪下 '+n+' 捆羊毛。');
+        flash((id==='cow'?n+' 瓶鲜奶':n+' 捆羊毛')+'已入库。');
       },
       pastureSell(){
         const n=sell(getState());

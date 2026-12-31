@@ -138,23 +138,33 @@
     return F.ids.includes(k)?F.available(s,k):0;
   }
   const afford=(s,cost)=>!!cost&&Object.entries(cost).every(([k,n])=>valid(n)&&amount(s,k)>=n);
-  // 先整笔核对。花费只从可卖的背篓扣，新的羊毛先用，宁可留下旧草甸里可单独售卖的。
+  // 先用牧场的羊毛，差额才从草甸取。两处羊毛各自腾出仓位。
+  function spendResource(s,k,n){
+    if(!resources.includes(k)||!valid(n)||n>amount(s,k))return false;
+    const part=Math.min(s.ranch.stock[k],n);
+    if(part){s.ranch.stock[k]-=part;window.Warehouse?.consume(s,k,part)}
+    if(n>part){s.pasture.wool-=n-part;window.Warehouse?.consume(s,'fleece',n-part)}
+    return true;
+  }
+  // 先整笔核对，可用量包含周转区，不动保管区和预留食材。
   function pay(s,cost){
     if(!here(s)||!afford(s,cost))return false;
     for(const [k,n] of Object.entries(cost)){
       if(k==='coins')s.coins-=n;
-      else if(resources.includes(k)){
-        const take=Math.min(s.ranch.stock[k],n);
-        s.ranch.stock[k]-=take;
-        if(k==='wool')s.pasture.wool-=n-take;
-      }else F.take(s,k,n);
+      else if(resources.includes(k))spendResource(s,k,n);
+      else F.take(s,k,n);
     }
     return true;
   }
-  function receive(s,pack){
+  function receive(s,pack,store=false){
     const box=k=>k==='coins'?s:resources.includes(k)?s.ranch.stock:s.bag;
     if(Object.entries(pack).some(([k,n])=>!valid(box(k)[k]+n)))return false;
+    // 城堡的租金不占仓位，给动物找新家收到的回礼仍按原来的方式交接。
+    const {coins,...items}=pack;
+    const stock=store&&window.Warehouse&&Object.keys(items).length;
+    if(stock&&!window.Warehouse.room(s,items))return false;
     for(const [k,n] of Object.entries(pack))box(k)[k]+=n;
+    if(stock)window.Warehouse.received(s,items);
     return {...pack};
   }
   const upgradeCost=(s,k)=>ids.includes(k)?animals[k].costs[level(s,k)]||null:null;
@@ -191,7 +201,7 @@
     if(!here(s)||!a||id<0||grown(s,a)||a.fed===s.day)return false;
     if(food==='grain'){
       if(!acceptsGrain(a.kind)||!s.granary.stock)return false;
-      s.granary.stock--;
+      s.granary.stock--;window.Warehouse?.consume(s,'grain',1);
     }else if(food!==undefined||!pay(s,{[animals[a.kind].food]:1}))return false;
     a.fed=s.day;a.bonus++;
     if(grown(s,a))F.note(s,'今天摸摸「'+a.name+'」的头，已经不用弯那么低了。');
@@ -200,13 +210,15 @@
   }
   function harvest(s,list){
     if(!here(s)||!list.length)return false;
-    const pack={};
+    const pack={},pickedUp=[];
     for(const a of list){
-      const k=animals[a.kind].product;
-      pack[k]=(pack[k]||0)+available(s,a);
+      const k=animals[a.kind].product,n=(pack[k]||0)+available(s,a);
+      // 每只动物攒下的几轮一起收。放不下的留到下次，首次收获和下轮日期都不变。
+      if(list.length>1&&window.Warehouse&&!window.Warehouse.room(s,{...pack,[k]:n}))continue;
+      pack[k]=n;pickedUp.push(a);
     }
-    if(!receive(s,pack))return false;
-    for(const a of list)picked(s,a);
+    if(!pickedUp.length||!receive(s,pack,true))return false;
+    for(const a of pickedUp)picked(s,a);
     window.Ledger?.harvest(s,pack);
     return pack;
   }
@@ -245,7 +257,7 @@
   const ready=(s,id)=>buildings.includes(id)&&castle(s).includes(id)&&s.ranch.claimed[id]!==s.day;
   function gather(s,id){
     if(!here(s)||!ready(s,id))return false;
-    const pack=receive(s,plans[id].reward);
+    const pack=receive(s,plans[id].reward,true);
     if(pack)s.ranch.claimed[id]=s.day;
     return pack;
   }
@@ -270,6 +282,6 @@
   }
   window.Ranch={create,validate,animals,ids,plans,buildings,flags,resources,labels,castle,level,capacity,herd,find,
     residents,family,room,total,penOpen,hasPig,available,eggCount,pigCount,picked,count,
-    complete,party,grown,until,amount,afford,upgradeCost,upgrade,adoptPrice,adopt,rename,acceptsGrain,feed,collect,collectAll,
+    complete,party,grown,until,amount,afford,spendResource,upgradeCost,upgrade,adoptPrice,adopt,rename,acceptsGrain,feed,collect,collectAll,
     release,build,move,name,flag,ready,gather,blocker,canFeast,feast};
 })();

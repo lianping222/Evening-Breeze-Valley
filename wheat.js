@@ -101,17 +101,18 @@
   function reap(s,i){
     if(!here(s)||stage(s,i)!==3)return 0;
     const a=s.wheat,q=a.plots[i],n=yieldCount(q.plant);
-    if(!valid(a.brought+n))return 0;
+    if(!valid(a.brought+n)||window.Warehouse&&!Warehouse.room(s,{wheat:n}))return 0;
     a.grain+=n;a.brought+=n;a.seed++;q.plant=null;q.cuts++;
+    window.Warehouse?.received(s,{wheat:n});
     F.record(s,'firstWheat','割下第一捆金黄的麦子，'+s.dog+'的耳朵上挂着一根麦芒。');
     window.Hearth?.enjoy(s,'goldenWheat',3);
     return n;
   }
   function sell(s,n=1){
     if(!here(s)||!n||!valid(n,s.wheat.grain))return 0;
-    const v=quote(s)*n;
-    if(!valid(s.coins+v)||!valid(s.sold+v)||window.Haul&&!window.Haul.canSell(s))return 0;
-    s.wheat.grain-=n;s.coins+=v;s.sold+=v;window.Haul?.sold(s);window.Ledger?.sale(s,'wheat',n,v);return v;
+    return F.settleSale(s,quote(s)*n,{wheat:n},()=>{
+      window.Warehouse?.consume(s,'wheat',n);s.wheat.grain-=n;
+    });
   }
   window.Wheat={rows,types,create,validate,open,cuts,golden,quote,stage,remaining,canClear,clear,
     canTill,till,sow,tend,yieldCount,reap,sell};

@@ -64,6 +64,11 @@ test('个人差距取真实物资与下一段工程，远期建筑先列建造�
   assert.equal(entry(s,'home-sty').next,'pen-pig-1');
   assert.equal(entry(s,'store').next,'store-2');
   assert.equal(entry(s,'haul').next,'haul-2');
+  assert.deepEqual(entry(s,'haul').cost,{coins:68,wood:6});
+  assert.match(entry(s,'haul').needs[0],/收菜 0 \/ 12 畦，或卖货收入 0 \/ 240 金币/);
+  s.harvests=12;
+  assert.deepEqual(entry(s,'haul').needs,[]);
+  assert.match(entry(s,'yard-1').mine,/每畦通常收 10 份/);
   assert.deepEqual(entry(s,'castle-hall').cost,Ranch.plans.hall.cost);
   assert.deepEqual(entry(s,'works-kiln').cost,Works.cost(s,'kiln'));
   s.coins=10000;s.bag.wood=1000;
@@ -119,6 +124,16 @@ function guide(s){
     }
   };
 }
+test('大背篓图纸不重复计算周转木料。保管区能补齐时可回家取料，不自动出库',()=>{
+  const s=make(),g=guide(s);
+  s.bag.wood=6;assert.equal(Warehouse.move(s,'wood','in',2),2);
+  Warehouse.received(s,{wood:4});
+  const before=clone(s);
+  K.open(g,'haul');assert.match(g.body,/可用 4 · 保管区 2/);assert.match(g.body,/去取料/);
+  g.tap('source','wood');assert.deepEqual(g.log,['leave',['warehouse','']]);
+  assert.deepEqual(s,before);
+});
+
 test('翻阅全部详情不改真实档。取消、回总图和看实景均不落计划，确认后才离开参观并写入',()=>{
   const s=make(),g=guide(s),before=clone(s);
   K.list(g,'all');assert.equal(g.id,'kingList');

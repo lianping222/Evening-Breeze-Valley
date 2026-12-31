@@ -32,7 +32,7 @@ def play(g):
     g.shot("grain-market",140)
     c("qty","3");c("buy","grain");u("s.coins===8&&s.granary.stock===4")
     c("tab","sell");c("sellCheck");c("sell","all")
-    u("s.coins===38&&s.granary.stock===4&&s.granary.hen.length===2")
+    u("s.coins===41&&s.granary.stock===4&&s.granary.hen.length===2")
     p.reload();c("start")
     p.wait_for_selector("#world:visible")
     assert g.state()["granary"]["hen"]==["maize","grain"]
@@ -41,7 +41,7 @@ def play(g):
     nextday(3)
     u("s.granary.henMeal==='grain'&&s.eggs===9&&!s.granary.hen.length")
     nextday(4)
-    u("!s.fed&&s.eggs===11&&s.granary.stock===4&&s.coins===38")
+    u("!s.fed&&s.eggs===11&&s.granary.stock===4&&s.coins===41")
     print("自己种玉米、喂鸡、留三顿和拿回、集市买粮、重载及第四天自己觅食通过",flush=True)
     g.fixture("s.bag.carrot=3;s.bag.maize=1;s.kept.carrot=1;s.sty=true;s.pig=3;s.place='meadow';s.x=1090;s.y=682;s.granary.stock=0;")
     c("friends");c("seePig");g.page("pen");u("s.place==='ranch'")

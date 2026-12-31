@@ -38,7 +38,7 @@
       return '<div class="tier-cost">'+Object.entries(cost).map(([k,n])=>{
         const have=T.amount(s,k),stored=(s.warehouse?.stock?.[k]||0)+(k==='wool'?s.warehouse?.stock?.fleece||0:0);
         return '<span class="'+(n<=have?'ok':'')+'">'+item(icons[k]||k)+'<div>'+M.labels[k]+
-          small(have+' / '+n+(stored?' · 在库 '+stored:''))+'</div></span>';
+          small(have+' / '+n+(stored?' · 另存 '+stored:''))+'</div></span>';
       }).join('')+'</div>';
     }
     function description(id,n){
@@ -58,8 +58,8 @@
       const effects='<div class="tier-effects">'+description(id,n)+(n<4?'<i>›</i>'+description(id,n+1):'')+'</div>';
       const daily=T.due(s,id)?controls(btn('tierGift','领今天的礼物','soft',id)):'';
       const ready=T.canImprove(s,id);
-      const more=n<4?'<div class="tier-sub">升到'+mark(n+1)+' · 手头可用 / 所需</div>'+use(s,T.cost(s,id))+
-        p('确认后才扣材料。仓里的东西和留作晚饭的那份都不动。')+
+      const more=n<4?'<div class="tier-sub">升到'+mark(n+1)+' · 可用 / 所需</div>'+use(s,T.cost(s,id))+
+        p('可用量已含周转区的材料。确认后才扣，保管区和晚饭留菜都不动。')+
         controls(btn('tierBuild','修到'+mark(n+1),'primary',id,!ready),btn('warehouse','去仓库'),btn('shopSources','找材料','sub'))+
         (n<3?controls(btn('tierLater','看看更高等级','sub',id)):''):p('这座建筑已经修到最高等级。');
       const lead=M.stations.includes(id)?p('修好后，新排的批次会更快。已开工和排队中的批次仍按原来的时刻交货。'):'';

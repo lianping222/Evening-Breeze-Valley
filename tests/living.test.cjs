@@ -21,7 +21,7 @@ test('3 畦起步，院里和屋后可分开翻地，收菜数保留，保护留
   assert.throws(()=>reload({...s,yardPlots:3}));
 });
 
-test('钟楼、麦坡、梯田、成品柜和羊毛共享 5 笔；清晨前后反复进镇不刷新，买货不占次数',()=>{
+test('钟楼、麦坡、梯田、成品柜和羊毛共享前 5 笔加成，之后按原价卖，进镇不刷新',()=>{
   let s=fresh();s.bag.tomato=30;s.wheat.brought=5;s.wheat.grain=4;
   s.day=9;s.wheat.seed=1;s.wheat.plots[0]={start:400,tilled:400,plant:null,cuts:1};
   s.terrace.picked.sunflower=1;s.terrace.first.sunflower=2;s.terrace.stock.sunflower=3;
@@ -31,8 +31,10 @@ test('钟楼、麦坡、梯田、成品柜和羊毛共享 5 笔；清晨前后�
   visit(s,'terrace');assert.ok(Terrace.sell(s,'sunflower'));visit(s,'wheat');assert.ok(Wheat.sell(s));
   visit(s,'ranch');assert.ok(Workshop.sell(s,'jam'));visit(s,'village');assert.ok(Pasture.sell(s));
   s=reload(s);assert.equal(Haul.left(s),0);assert.ok(F.buy(s,'milk'));
-  visit(s,'yard');visit(s,'village');assert.ok(!Haul.sell(s,'all'));assert.equal(s.bag.tomato,18);
-  visit(s,'wheat');assert.equal(Wheat.sell(s),0);visit(s,'terrace');assert.equal(Terrace.sell(s,'sunflower'),0);
+  visit(s,'yard');visit(s,'village');assert.equal(Haul.sell(s,'all'),12*F.price(s,'tomato'));assert.equal(s.bag.tomato,6);
+  visit(s,'wheat');assert.equal(Wheat.sell(s),Wheat.quote(s));visit(s,'terrace');
+  assert.equal(Terrace.sell(s,'sunflower'),Terrace.quote(s,'sunflower'));
+  assert.equal(Haul.trips(s),8);assert.equal(Haul.left(s),0);
   F.advance(s,1440-s.minute);assert.ok(Terrace.sell(s,'sunflower'));assert.equal(Haul.left(s),4);reload(s);
 });
 

@@ -28,7 +28,9 @@
   function collect(s,id){
     if(!s.buildings.includes(id))return false;
     if(id==='hive'&&!s.pickedHoney){
+      if(window.Warehouse&&!Warehouse.room(s,{honey:1}))return false;
       s.pickedHoney=true;s.bag.honey++;
+      window.Warehouse?.received(s,{honey:1});
       F.record(s,'hive','刚取的蜂蜜还带着苹果花的香味。');return 'honey';
     }
     if(id==='greenhouse'&&!s.finds.includes('greenhouse')){

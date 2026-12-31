@@ -133,7 +133,8 @@ function book(ui,state){
       const chosen=plan(s,id,start,all);
       const word=chosen.length?tool.verb+' · '+chosen.length+' 畦':id==='sickle'?'还没有熟菜':s.weather==='rain'?'雨雪已浇过':'不用浇水';
       const sites='<div class="tabs">'+btn('gearScope','两地一起',all?'on':'','both')+btn('gearScope','只做这里',all?'':'on','here')+'</div>';
-      body=receipt(id,result)+controls(btn('gearUse',word,'primary',id,!chosen.length),upgradeLink)+
+      body=receipt(id,result)+(id==='sickle'?small('仓库空 '+Warehouse.free(s)+' 格。能放下整畦才收，收好自动入库。'):'')+
+        controls(btn('gearUse',word,'primary',id,!chosen.length),upgradeLink,result?.blocked?btn('warehouse','整理仓库'):'')+
         sites+board(s,id,chosen)+'<p>绿框是这次要照看的菜，金边的是起点。点一畦换起点，再从近到远做。梯田、麦田和留菜都不动。</p>';
     }
     page('gear','随身工具箱',intro+body+small('工具不会磨损。'+(n===4?'这件已经升到最高级。':''))+
@@ -149,7 +150,7 @@ function book(ui,state){
       return '<div class="row">'+item(id==='coins'?'coin':id)+'<div class="desc">'+Workshop.labels[id]+' · '+have+' / '+need+
         small(have>=need?'够用了':'差 '+(need-have))+'</div>'+(have<need?source:'')+'</div>';
     }).join('');
-    page('gearPlan','升级'+tools[k].name,effectBar(k,n)+lines+'<p>只用手头的材料。仓库里的先取出来，给晚饭预留的照旧留下。</p>'+
+    page('gearPlan','升级'+tools[k].name,effectBar(k,n)+lines+'<p>周转区的材料可以直接用，保管区和晚饭预留的照旧留下。</p>'+
       controls(btn('gear','返回','soft',k),btn('gearImprove','确认升级','primary',k+'-'+n,!Workshop.afford(s,bill)))+
       controls(btn('materialShop','高价买建材','sub'),btn('warehouse','去仓库','sub')));
   }

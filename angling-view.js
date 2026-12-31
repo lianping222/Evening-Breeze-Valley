@@ -220,11 +220,11 @@
       Nature.play('land');icon='<canvas data-item="'+v.id+'" data-size="440"></canvas>';
       if(v.odd){
         title=A.catches[v.id].title;text=A.catches[v.id].text;
-        small=v.id==='shell'?'收进背篓':'记进手记';
+        small=v.id==='shell'?(c.reason==='basket'?'仓库已满，珍珠贝留在水里':'已入库'):'记进手记';
       }else{
         title=F.data[v.id].name;record=v.record;rare=A.rare(v.id);
         text=v.cm+' 厘米　·　'+A.weightLabel(v.g);
-        small=c.entry.kept?'已放进背篓。放回水里不占名额。':(c.reason==='limit'?'上岸时名额已满':'背篓装不下了')+'，已自动放流，鱼册照常记录。';
+        small=c.entry.kept?'已入库。放回水里不占名额。':(c.reason==='limit'?'上岸时名额已满':'仓库放不下了')+'，已自动放流，鱼册照常记录。';
         value='<b class="fish-value">'+(rare?'珍稀　·　':'')+'上岸时收购价 '+F.price(s,v.id)+' 金币</b>'+
           (v.award?'<b class="hook-award">十六种集齐了！老乔送来金钩徽章和 180 金币。</b>':'');
         if(v.record)Hearth.enjoy(s,'record',5);

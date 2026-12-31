@@ -66,8 +66,9 @@
   }
   function gather(s,key){
     const a=finds(s).find(o=>o.key===key);
-    if(!a)return false;
+    if(!a||window.Warehouse&&!Warehouse.room(s,{[a.id]:a.n}))return false;
     s.bag[a.id]+=a.n;s.picked+=a.n;s.finds.push(key);
+    window.Warehouse?.received(s,{[a.id]:a.n});
     F.record(s,'pick-'+a.id,({wood:'林间小路',brook:'溪桥边',meadow:'屋后草甸'})[s.place]+'，捡回了'+F.data[a.id].name+'。');
     return a;
   }
@@ -75,7 +76,9 @@
     if(s.dogFound||!['wood','meadow','brook'].includes(s.place))return false;
     const id=({wood:['truffle','wood','mushroom','berry'],meadow:['apple','daisies','wood'],brook:['shell','mint','wood']})[s.place];
     const k=id[Math.floor(F.chance(s.day,61)*id.length)];
+    if(window.Warehouse&&!Warehouse.room(s,{[k]:1}))return false;
     s.bag[k]++;s.picked++;s.dogFound=true;s.pet++;
+    window.Warehouse?.received(s,{[k]:1});
     F.note(s,s.dog+'朝我打了个响鼻。原来草里藏着'+F.data[k].name+'。');
     return k;
   }

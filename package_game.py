@@ -1,4 +1,5 @@
 """从白名单打包可分享的离线试玩版。没有网络和版本库写入操作。"""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -7,8 +8,9 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from serve import ROOT, FILES
 
-VERSION = "1.5.1"
+VERSION = "1.6.0"
 BUNDLE = ROOT / "交付" / f"晚风谷-去看海吧-{VERSION}.zip"
+DROP = ROOT / "交付" / f"晚风谷-花生壳Drop-{VERSION}.zip"
 FOLDER = "晚风谷/"
 CONTENTS = (*FILES, "serve.py", "reunion.py", "手机试玩.cmd", "试玩说明.txt")
 
@@ -65,8 +67,23 @@ def site_files():
     return site
 
 
-def verify(path):
-    expected = runtime_files()
+def drop_files():
+    """沿用国内静态站的入口和清单文件名。只打包，不连接托管服务。"""
+    site = site_files()
+    del site[".nojekyll"]
+    site["manifest.json"] = site.pop("manifest.webmanifest")
+    for name in ("index.html", "play.html", "sw.js"):
+        site[name] = site[name].replace(b"manifest.webmanifest", b"manifest.json")
+    suffix = b"-'+self.registration.scope;"
+    if site["sw.js"].count(suffix) != 1:
+        raise ValueError("请核对国内版的离线缓存名")
+    site["sw.js"] = site["sw.js"].replace(suffix, b"-drop" + suffix)
+    return site
+
+
+def verify(path, expected=None):
+    if expected is None:
+        expected = runtime_files()
     with ZipFile(path) as z:
         if z.namelist() != list(expected):
             raise ValueError("压缩包内容和交付清单不一致")
@@ -76,12 +93,13 @@ def verify(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
-def build():
-    contents = runtime_files()
-    BUNDLE.parent.mkdir(exist_ok=True)
-    if BUNDLE.parent.resolve() != BUNDLE.parent:
+def build(drop=False):
+    contents = drop_files() if drop else runtime_files()
+    target = DROP if drop else BUNDLE
+    target.parent.mkdir(exist_ok=True)
+    if target.parent.resolve() != target.parent:
         raise ValueError("交付目录不能是链接")
-    tmp = BUNDLE.with_suffix(".zip.part")
+    tmp = target.with_suffix(".zip.part")
     with ZipFile(tmp, "x") as z:
         for name, data in contents.items():
             item = ZipInfo(name, date_time=(2026, 12, 29, 0, 0, 0))
@@ -89,12 +107,17 @@ def build():
             item.external_attr = 0o100644 << 16
             item.compress_type = ZIP_STORED if name.endswith((".webp", ".mp3", ".png")) else ZIP_DEFLATED
             z.writestr(item, data)
-    digest = verify(tmp)
-    tmp.replace(BUNDLE)
-    print(f"{BUNDLE}　{BUNDLE.stat().st_size:,} 字节")
-    print(f"运行文件 {len(FILES)} 个，另含试玩说明、手机入口、本机服务和相聚模块。压缩包逐字节校验通过。")
+    digest = verify(tmp, contents)
+    tmp.replace(target)
+    print(f"{target}　{target.stat().st_size:,} 字节")
+    if drop:
+        print(f"静态站文件 {len(contents)} 个，逐字节校验通过。未上传。")
+    else:
+        print(f"运行文件 {len(FILES)} 个，另含试玩说明、手机入口、本机服务和相聚模块。压缩包逐字节校验通过。")
     print(f"SHA256  {digest}")
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--drop", action="store_true", help="生成花生壳 Drop 静态站包")
+    build(parser.parse_args().drop)

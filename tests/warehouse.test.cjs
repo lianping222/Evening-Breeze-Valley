@@ -18,6 +18,30 @@ function rich(){
   return s;
 }
 
+test('一畦带加成的番茄要三格。差一格、满仓和旧按钮重按都不增发或扣加成',()=>{
+  let s=make();s.full=1;s.bag.wood=60;W.move(s,'wood','in',60);
+  for(const space of [0,1,2]){
+    assert.equal(W.free(s),space);const before=clone(s);
+    assert.equal(F.tend(s,0),'full');assert.deepEqual(s,before);s=load(s);
+    assert.equal(W.move(s,'wood','out',1),1);
+  }
+  assert.equal(F.tend(s,0),'harvest');assert.equal(s.full,0);assert.equal(W.stored(s,'tomato'),3);
+  assert.equal(W.used(s),60);assert.equal(W.received(s,{tomato:3}),false);
+  assert.equal(F.tend(s,0),undefined);assert.equal(s.bag.tomato,3);
+  assert.ok(F.reserve(s,'tomato',1));assert.equal(W.maximum(s,'tomato','in'),2);
+  assert.equal(W.move(s,'tomato','in',2),2);assert.equal(W.used(s),60);assert.equal(W.fresh(s),1);
+  assert.ok(F.take(s,'tomato',1));assert.equal(W.free(s),1);load(s);
+});
+
+test('周转标记不能当成另一份库存，也不能挤占种子袋和保管区',()=>{
+  const s=make();F.tend(s,0);s.bag.wood=59;
+  assert.ok(!W.received(s,{wood:59}));assert.ok(!W.received(s,{tomato:1}));
+  assert.ok(!W.received(s,{'seed-tomato':1}));assert.equal(W.used(s),2);
+  for(const bad of [{tomato:3},{foo:1},{'seed-tomato':1},{tomato:2,wood:59}]){
+    const raw=clone(s);raw.warehouse.fresh=bad;assert.throws(()=>F.validate(raw));
+  }
+});
+
 test('免费木箱起步，按份数、整类、整仓存取。晚饭、食槽、整篓卖出都不能扣仓库',()=>{
   let s=make();
   assert.equal(W.level(s),1);assert.equal(W.free(s),60);assert.equal(W.used(s),0);

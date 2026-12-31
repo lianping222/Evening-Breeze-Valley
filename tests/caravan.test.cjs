@@ -18,7 +18,7 @@ const nextStop=s=>F.advance(s,C.left(s));
 const parcel=(a,n)=>[0,1,2].find(i=>C.size(a,i)===n);
 function equip(){
   const s=make();
-  s.coins=30000;for(const id of F.ids)s.bag[id]=200;
+  s.coins=30000;s.sold=240;for(const id of F.ids)s.bag[id]=200;
   s.granary.stock=50;
   for(const id of R.resources)s.ranch.stock[id]=500;
   for(const id of Workshop.products)s.workshop.stock[id]=150;

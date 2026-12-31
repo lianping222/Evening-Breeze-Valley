@@ -61,13 +61,13 @@
     catfish: [32,98,.009,.84,[.55,3,1],[2.3,.19,.04,.6],'桥下，夜里与雨天比晴天活跃。'],
     minnow:  [7,17,.009,.21,[7,3,4], [1.3,.55,1.5,.15],'清浅的地方，在浮漂旁追小飞虫。'],
     crayfish:[7,16,.026,.24,[3,1,2],[1.8,.65,.06,.02],'水草多的浅滩，慢吞吞地拖着饵走。'],
-    moonfish:[15,37,.012,.66,[.11,.15,.58],[1,.15,1.4,.48],'只在晴朗的夜里出现，松影潭最有机会。'],
+    moonfish:[15,37,.012,.66,[.11,.15,.58],[1,.15,1.4,.48],'只在晴朗的夜里出现。去松影潭试试毛钩。'],
     chub:    [10,27,.011,.36,[4,2,2],  [.85,.42,2.3,.22],'白桦钓台的浅水里，常追着毛钩跑。'],
     tench:   [18,51,.016,.51,[2,1,.6], [1.2,2.1,.12,.08],'下雨时常来钓台附近翻水草，喜欢甜玉米。'],
     eel:     [36,99,.002,.81,[.2,1,.6],[2.6,.08,.1,.6],'夜里或下雨时，试试桥下深水里的蚯蚓。'],
     salmon:  [34,86,.012,.89,[0,.28,1.2],[.4,.04,.88,1.65],'松影潭。清晨或秋天到远水下亮片。'],
-    koi:     [32,83,.018,.88,[.59,.16,0],[.68,2.8,.12,.06],'珍稀 · 清晨或傍晚，把甜玉米抛到钓台附近的浅水。'],
-    sturgeon:[63,148,.007,1, [0,.29,.18],[.52,0,.13,3.3],'珍稀 · 雨天或夜里，往桥湾或松影潭的远水抛亮片。']
+    koi:     [32,83,.018,.88,[.59,.16,0],[.68,2.8,.12,.06],'珍稀 · 清晨或傍晚，把甜玉米抛到白桦钓台附近的浅水。'],
+    sturgeon:[63,148,.007,1, [0,.29,.18],[.52,0,.13,3.3],'珍稀 · 雨雪天或夜里，往桥下回湾或松影潭的远水抛亮片。']
   };
   const weights=(s,spot,bait,depth)=>{
     const lake=Object.keys(spots).indexOf(spot),food=Object.keys(baits).indexOf(bait);
@@ -210,7 +210,10 @@
       }
       const c=this.catch;
       if(c.odd){
-        if(c.id==='shell')s.bag.shell++;
+        if(c.id==='shell'){
+          if(s.bag.shell>=100000000||window.Warehouse&&!Warehouse.room(s,{shell:1}))this.reason='basket';
+          else{s.bag.shell++;window.Warehouse?.received(s,{shell:1})}
+        }
         if(c.id==='letter')F.addOnce(s.flags,'bottle');
         F.record(s,c.id,'在'+spots[this.spot].name+'钓到了'+catches[c.id].title+'。');
         return true;
@@ -219,13 +222,16 @@
       s.fishBest[c.id]=Math.max(c.cm,s.fishBest[c.id]);
       s.fishCount++;s.fishToday++;
       // 上岸后立即装篓并存档，退出时也不会弄丢。没位置就当场放流，图鉴和放流记录仍然保留。
-      this.reason=!left(s,this.spot)?'limit':s.bag[c.id]>=100000000?'basket':'';
+      this.reason=!left(s,this.spot)?'limit':s.bag[c.id]>=100000000||window.Warehouse&&!Warehouse.room(s,{[c.id]:1})?'basket':'';
       const kept=!this.reason;
-      if(kept){s.bag[c.id]++;s.rodDay[this.spot]++}
+      if(kept){s.bag[c.id]++;s.rodDay[this.spot]++;window.Warehouse?.received(s,{[c.id]:1})}
       else{s.released++;this.decision=true}
       this.entry={id:c.id,day:s.day,g:c.g,cm:c.cm,spot:this.spot,kept};
       s.fishingBook.unshift(this.entry);
-      if(s.fishingBook.length>16)s.fishingBook.pop();
+      if(s.fishingBook.length>16){
+        const old=s.fishingBook.pop();
+        window.Requests?.remember?.(s,old);
+      }
       if(c.record)F.note(s,'在'+spots[this.spot].name+'钓到一尾 '+c.cm+' 厘米的'+F.data[c.id].name+'。');
       F.addOnce(s.album,'fish-'+c.id);
       if(F.fish.every(k=>s.fishBest[k]>0)&&F.record(s,'goldenHook','集齐十六种溪鱼，老乔把一枚金钩徽章别在了鱼册上。')){

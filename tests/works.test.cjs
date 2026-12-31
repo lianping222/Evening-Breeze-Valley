@@ -27,12 +27,12 @@ test('第一篮番茄换工钱，不买任何建材，也能按木料、石料�
   assert.ok(!W.build(s,'sawmill'));assert.ok(!W.build(s,'kiln'));
   assert.ok(W.build(s,'quarry'));assert.equal(s.coins,20);
   visit(s,'yard');assert.equal(F.tend(s,0),'harvest');
-  visit(s,'village');assert.equal(Haul.sell(s,'all'),10);
+  visit(s,'village');assert.equal(Haul.sell(s,'all'),11);
   visit(s,'works');F.advance(s,1440);
   assert.deepEqual(W.collect(s),{wood:7,stone:5});assert.ok(W.build(s,'kiln'));
   assert.ok(!W.build(s,'sawmill'));s=reload(s);F.advance(s,1440);
   assert.deepEqual(W.collect(s),{wood:7,stone:5,brick:4});
-  assert.ok(W.build(s,'sawmill'));assert.equal(s.coins,0);
+  assert.ok(W.build(s,'sawmill'));assert.equal(s.coins,1);
   F.advance(s,1440);assert.equal(W.ready(s),19);
   assert.deepEqual(W.collect(s),{wood:7,stone:5,brick:4,beam:3});
   assert.equal(W.collect(s),false);reload(s);
@@ -139,18 +139,55 @@ test('前四版旧档补上采木场时从迁入这一刻开始，不追发之�
 test('1、3、7 个完整谷中日都从签约时刻算，不按跨过几次午夜算。工钱只付一次，不能叠加',()=>{
   for(const id of W.ids)for(const days of [1,3,7]){
     let s=rich();s.minute=1387.375;
+    assert.ok(Warehouse.upgrade(s));
     if(!W.level(s,id))W.build(s,id);
     const normal=W.rate(s,id),wage=W.wage(s,id,days),coins=s.coins;
     assert.ok(wage>=15*days&&wage<=40*days);assert.ok(W.hire(s,id,days));
     assert.equal(s.coins,coins-wage);assert.equal(W.timeLeft(s,id),1440*days);
     assert.equal(W.output(s,id),2*normal);assert.equal(W.capacity(s,id),normal*3);
     const signed=clone(s);assert.ok(!W.hire(s,id,1));assert.deepEqual(s,signed);
-    F.advance(s,1440*days-.01);s=reload(s);
+    for(let i=1;i<days;i++){
+      F.advance(s,1440);assert.ok(W.collect(s,id));assert.equal(W.timeLeft(s,id),1440*(days-i));
+    }
+    F.advance(s,1440-.01);s=reload(s);
     assert.ok(W.staffed(s,id));assert.equal(W.timeLeft(s,id),.01);
     F.tick(s,.2);assert.ok(!W.staffed(s,id));assert.equal(W.timeLeft(s,id),0);
     assert.equal(W.output(s,id),normal);assert.equal(s.coins,coins-wage);
     F.advance(s,1440);assert.equal(W.output(s,id),normal);assert.equal(s.coins,coins-wage);reload(s);
   }
+});
+
+test('同样长的日历时间里，确认页列出无人领料的产量和保留工时，含半份进度和各档雇期',()=>{
+  const s=rich(),id='lumberyard';
+  let body='';
+  const book=W.book({$:()=>null,show:(id,title,page)=>body=page,item:()=>'',btn:(id,t)=>t,controls:(...a)=>a.join('')},()=>s);
+  for(const minutes of [0,720,1440,1440]){
+    F.advance(s,minutes);
+    for(const days of W.terms){
+      const solo=clone(s),hired=clone(s);
+      book.worksTerm(id+':'+days);assert.deepEqual(s,solo);
+      assert.ok(W.hire(hired,id,days));
+      for(const farm of [solo,hired])F.advance(farm,1440*days);
+      const a=W.ready(hired,id),b=W.ready(solo,id);
+      assert.match(body,new RegExp('雇人 '+a+' 份.*不雇 '+b+' 份'));
+      assert.doesNotMatch(body,/工钱可以省下|雇期照走/);
+      assert.match(body,new RegExp('能多产 '+7*days+' 份木料'));
+      if(W.paused(hired,id))assert.ok(body.includes('>'+F.realTime(W.timeLeft(hired,id))+'</b> 工时'));
+      if(minutes===0&&days===3)assert.match(body,/data-fill="lumberyard">约 12 小时/);
+    }
+  }
+});
+
+test('雇期确认时刚好放满，先引导领取，点旧按钮也不扣工钱，领走后能重新签约',()=>{
+  const s=rich(),id='lumberyard';
+  let body='';
+  const book=W.book({$:()=>null,show:(id,title,page)=>body=page,item:()=>'',btn:id=>id,controls:(...a)=>a.join(''),flash:()=>{}},()=>s);
+  F.advance(s,4319);book.worksTerm(id+':3');assert.match(body,/worksSign/);
+  F.advance(s,1);const before=clone(s);
+  book.worksSign(id+':3');assert.match(body,/worksCollect/);assert.doesNotMatch(body,/worksSign|worksTerm/);
+  assert.ok(!W.hire(s,id,3));assert.deepEqual(s,before);
+  assert.deepEqual(W.collect(s,id),{wood:21});assert.ok(W.hire(s,id,3));
+  assert.equal(s.coins,before.coins-45);assert.equal(s.ledger.pages[0].wages,45);reload(s);
 });
 
 test('离线跨雇期分段计算，签约前未收的半份不翻倍，到期后的时间只算一份',()=>{
@@ -175,19 +212,83 @@ test('下一份产物需要跨过雇期截止，倒计时先算双倍，再恢�
   F.advance(s,.02);assert.equal(W.ready(s,id),15);reload(s);
 });
 
-test('受雇期间扩建、赶工、领取不改截止时间，旧工资不补差。满仓停产，但雇期照走',()=>{
+test('扩建和赶工不补差价。七天雇期分四次放满，领走后按剩余工时做完，才恢复单倍',()=>{
   let s=rich();const id='lumberyard',before=s.coins;
   W.hire(s,id,7);const receipt=clone(s.works[id].contract);
   F.advance(s,720);assert.equal(W.amount(s,id),7);
   W.build(s,id);assert.equal(W.output(s,id),18);assert.equal(s.coins,before-105-42);
   F.advance(s,720);assert.equal(W.amount(s,id),16);
   assert.ok(W.boost(s,id));assert.deepEqual(W.collect(s,id),{wood:18});
+  assert.equal(Warehouse.move(s,'wood','out',18),18);
   assert.deepEqual(s.works[id].contract,receipt);s=reload(s);
-  F.advance(s,1440*4);assert.ok(W.full(s,id));assert.equal(W.timeLeft(s,id),2880);
-  assert.deepEqual(W.collect(s,id),{wood:27});assert.equal(W.ready(s,id),0);
-  F.advance(s,1440*3);assert.equal(W.ready(s,id),27);assert.ok(!W.staffed(s,id));
-  W.collect(s,id);F.advance(s,1440);assert.equal(W.ready(s,id),9);assert.equal(s.coins,before-105-42);
+  for(const [days,left] of [[4,6480],[3,4320],[2,2160],[1.5,0]]){
+    F.advance(s,1440*days);assert.ok(W.full(s,id));assert.equal(W.timeLeft(s,id),left);
+    assert.equal(W.paused(s,id),!!left);assert.equal(W.staffed(s,id),!!left);s=reload(s);
+    assert.deepEqual(W.collect(s,id),{wood:27});assert.equal(W.ready(s,id),0);
+    assert.equal(W.timeLeft(s,id),left);assert.ok(!W.paused(s,id));
+    assert.equal(Warehouse.move(s,'wood','out',27),27);s=reload(s);
+  }
+  F.advance(s,1440);assert.equal(W.ready(s,id),9);assert.equal(s.coins,before-105-42);
   reload(s);
+});
+
+test('工场离线放满，只扣实际生产的十二小时。仓库不够、重读和回拨都不能吞工时或重复收钱',()=>{
+  let s=rich();const id='lumberyard',start=1700000000000,before=s.coins;
+  s.stamp=start;assert.ok(W.hire(s,id,3));assert.equal(Warehouse.move(s,'apple','in',40),40);
+  F.away(s,start+2*F.dayMs);assert.equal(W.timeLeft(s,id),2160);assert.ok(W.paused(s,id));
+  const frozen=clone(s);assert.ok(!W.collect(s,id));assert.ok(!W.hire(s,id,1));assert.deepEqual(s,frozen);
+  const notice=W.book({$:()=>null,show:(id,title,body)=>assert.match(body,/工时暂停.*约 12 小时/),
+    item:()=>'',btn:(id,t)=>t,controls:(...a)=>a.join('')},()=>s);
+  notice.worksHire(id);s=reload(s);
+  F.away(s,start+12*F.dayMs);assert.equal(s.day,13);assert.equal(W.timeLeft(s,id),2160);
+  F.away(s,start+F.dayMs);F.away(s,start+12*F.dayMs);s=reload(s);
+  assert.equal(Warehouse.move(s,'apple','out',40),40);assert.deepEqual(W.collect(s,id),{wood:21});
+  assert.equal(W.timeLeft(s,id),2160);assert.equal(s.works[id].contract.paused,10.5*1440);
+  assert.equal(s.ledger.pages.reduce((n,p)=>n+p.wages,0),45);s=reload(s);
+  F.away(s,start+13.5*F.dayMs);assert.equal(W.timeLeft(s,id),0);
+  assert.deepEqual(W.collect(s,id),{wood:21});assert.equal(s.coins,before-45);
+  assert.equal(Warehouse.fresh(s,'wood'),42);reload(s);
+});
+
+test('两处工场一起领时，只有成功入库的那处恢复计时，另一处保留全部剩余工时',()=>{
+  let s=rich();assert.ok(W.build(s,'quarry'));
+  for(const id of ['lumberyard','quarry'])assert.ok(W.hire(s,id,3));
+  assert.equal(Warehouse.move(s,'apple','in',45),45);
+  F.advance(s,1440*3);assert.deepEqual(W.collect(s),{stone:15});
+  assert.ok(W.paused(s,'lumberyard'));assert.ok(!W.paused(s,'quarry'));
+  F.advance(s,720);s=reload(s);
+  assert.equal(W.timeLeft(s,'lumberyard'),2160);assert.equal(W.ready(s,'lumberyard'),21);
+  assert.equal(W.timeLeft(s,'quarry'),1440);assert.equal(W.ready(s,'quarry'),5);
+  assert.equal(Warehouse.move(s,'apple','out',26),26);
+  assert.deepEqual(W.collect(s),{wood:21,stone:5});assert.ok(!W.paused(s,'lumberyard'));
+  F.advance(s,720);assert.equal(W.ready(s,'lumberyard'),7);assert.equal(W.ready(s,'quarry'),5);reload(s);
+});
+
+test('半份材料带进扩建后的工场。赶工提前放满只扣到装满那一刻，扩容后不追算停工时间',()=>{
+  let s=rich();const id='lumberyard';F.advance(s,720);
+  assert.equal(W.amount(s,id),3.5);assert.ok(W.hire(s,id,3));assert.ok(W.build(s,id));
+  assert.equal(W.amount(s,id),3.5);assert.ok(W.boost(s,id));assert.equal(W.amount(s,id),5.5);
+  F.advance(s,1720);assert.equal(W.amount(s,id),27);assert.equal(W.timeLeft(s,id),2600);
+  F.advance(s,14400);s=reload(s);assert.equal(W.timeLeft(s,id),2600);
+  assert.ok(W.build(s,id));assert.equal(W.ready(s,id),27);assert.equal(W.timeLeft(s,id),2600);
+  F.advance(s,30);assert.equal(W.amount(s,id),27.5);assert.equal(W.timeLeft(s,id),2570);
+  assert.deepEqual(W.collect(s,id),{wood:27});assert.equal(W.amount(s,id),.5);reload(s);
+});
+
+test('旧雇约到首次进新版为止沿用原到期时间，保存前已满、离线过期不补送工时，剩余部分才按新规则暂停',()=>{
+  const id='lumberyard',epoch=1700000000000;
+  for(const [before,offline,left] of [[4,1,0],[1,2,0],[2,2,0],[1,1,1440],[2,.5,720]]){
+    const old=rich();assert.ok(W.hire(old,id,3));F.advance(old,before*1440);old.stamp=epoch;
+    old.v=6;delete old.fleet;delete old.warehouse.fresh;
+    for(const k of F.seafood)for(const box of [old.bag,old.kept,old.warehouse.stock,old.warehouse.carry])delete box[k];
+    const raw=clone(old);let s=F.validate(old);assert.deepEqual(raw,old);
+    assert.equal(W.timeLeft(s,id),Math.max(0,(3-before)*1440));
+    F.away(s,epoch+offline*F.dayMs);assert.equal(W.timeLeft(s,id),left);assert.equal(W.ready(s,id),21);
+    s=reload(s);F.away(s,epoch+(offline+10)*F.dayMs);
+    assert.equal(W.timeLeft(s,id),left);assert.equal(s.coins,old.coins);
+    assert.deepEqual(W.collect(s,id),{wood:21});F.advance(s,720);
+    assert.equal(W.amount(s,id),left?7:3.5);reload(s);
+  }
 });
 
 test('没建好、余额不足、错误雇期和错误地点不扣钱；伪造合同拒绝读档',()=>{
@@ -198,7 +299,8 @@ test('没建好、余额不足、错误雇期和错误地点不扣钱；伪造�
   for(const d of [0,2,4,5,6,8,-1,1.5,'3',null])assert.ok(!W.hire(s,id,d));
   visit(s,'village');assert.ok(!W.hire(s,id,1));visit(s,'works');assert.equal(s.coins,500);
   assert.ok(W.hire(s,id,1));
-  for(const patch of [c=>c.days=2,c=>c.tier=3,c=>c.from=-1,c=>c.from++,c=>c.days='7']){
+  for(const patch of [c=>c.days=2,c=>c.tier=3,c=>c.from=-1,c=>c.from++,c=>c.days='7',
+    c=>c.paused=1,c=>c.paused=-1,c=>c.paused='1',c=>c.paused=Infinity]){
     const a=clone(s.works);patch(a[id].contract);assert.throws(()=>W.validate(a,s));
   }
   const old=clone(s.works);delete old[id].contract;

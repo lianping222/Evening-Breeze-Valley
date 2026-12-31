@@ -6,6 +6,27 @@ const {Farm:F,Angling:A,Life:L,Hearth:H}=window;
 const make=()=>F.create('boy','稻穗','六一');
 const generator=n=>()=>((n=n*16807%2147483647)/2147483647);
 
+test('本地鱼讯、点灯和晚会时段按八小时重复，跨午夜仍显示当前这一场',()=>{
+  const s=make(),now=new Date(2026,6,3,20,0).getTime();
+  assert.equal(F.localWindow(s,'dusk',now),'今天 23:20 至 明天 00:35');
+  assert.equal(F.localWindow(s,'dusk',now,2),'明天 15:20 至 16:35');
+  assert.equal(F.localWindow(s,'bridge',now),'明天 00:25 至 03:30');
+  assert.equal(F.localWindow(s,'lake',now),'明天 00:40 至 03:30');
+  F.advance(s,600);
+  assert.ok(F.dusk(s));assert.equal(F.localWindow(s,'dusk',now+600*F.minuteMs),'现在 至 明天 00:35');
+  assert.equal(F.localWindow(s,'dusk',now+600*F.minuteMs,1),'明天 07:20 至 08:35');
+  F.advance(s,224);
+  assert.equal(F.localWindow(s,'dusk',now+824*F.minuteMs),'现在，剩下不到 1 分钟');
+  F.advance(s,1);
+  assert.ok(!F.dusk(s));assert.equal(F.localWindow(s,'dusk',now+825*F.minuteMs),'今天 07:20 至 08:35');
+  F.advance(s,225);
+  assert.equal(F.localWindow(s,'bridge',now+1050*F.minuteMs,1),'今天 08:25 至 11:30');
+  for(const id of ['bridge','lake']){
+    assert.ok(F.inHours(s,id));assert.equal(F.localWindow(s,id,now+1050*F.minuteMs),'现在 至 03:30');
+    assert.ok(!F.inHours({minute:300},id));
+  }
+});
+
 test('时钟会越过午夜，在线与离线现实八小时一天，回拨不重复补算',()=>{
   const s=make(),now=Date.UTC(2026,4,20);
   assert.equal(F.away(s,now).elapsed,0);

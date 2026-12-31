@@ -71,6 +71,10 @@
     if(!i)return;
     add('haul-'+(i+1),'store','置办'+name,icon,s=>H.level(s)>i,['haulGear'],cost,s=>{
       const req=i>1?[step('换上'+H.tiers[i-1].name,H.level(s),i,['haulGear'])]:[];
+      if(i===1){
+        const goal=H.basket(s);
+        req.push({...step('收菜或卖货，任选一项',+goal.ready,1,['haulGear']),detail:goal.text});
+      }
       if(i===3)req.push(step('风车磨坊',+R.castle(s).includes('windmill'),1,['castlePlan','windmill']));
       if(i===4)req.push(step('六座城堡建筑',R.castle(s).filter(Boolean).length,6,['castle']));
       return req;
@@ -271,11 +275,13 @@
     honey:['取蜂蜜','travel','meadow']
   };
   const boxes=k=>k==='wool'?['wool','fleece']:[k];
+  // 周转区已经包含在可用量里。只有保管区的物资才需另行取出。
+  const stored=(s,k)=>Math.min(Box.maximum(s,k,'out'),s.warehouse.stock[k]||0);
   const costOf=(s,q)=>typeof q.cost==='function'?q.cost(s):q.cost;
   function suppliesFor(s,cost){
     return Object.entries(cost).filter(([,n])=>n>0).map(([id,n])=>{
       const have=M.amount(s,id),missing=Math.max(0,n-have);
-      const stock=id==='coins'?0:boxes(id).reduce((sum,k)=>sum+Box.maximum(s,k,'out'),0);
+      const stock=id==='coins'?0:boxes(id).reduce((sum,k)=>sum+stored(s,k),0);
       return {id,n,have,missing,stock,source:sources[id]||['去小院','travel','yard']};
     });
   }
@@ -326,7 +332,7 @@
     const offers=!staffed&&normal?X.terms.map(days=>({
       days,price:X.wage(s,site,days),minutes:workTime(normal,days*1440)
     })):[];
-    return {...a,site,built,ready,take,missing,capacity,full,staffed,left,minutes,offers,
+    return {...a,site,built,ready,take,missing,capacity,full,staffed,paused:full&&staffed,left,minutes,offers,
       batches:built?Math.ceil(a.gap/capacity):0,perDay:X.output(s,site),
       price:missing*(window.Ledger?.prices[a.id]||0)};
   }
@@ -385,7 +391,7 @@
       let left=missing;
       if(!left||id==='coins')continue;
       for(const k of boxes(id)){
-        const n=Math.min(left,Box.maximum(s,k,'out'));
+        const n=Math.min(left,stored(s,k));
         if(n>0){const taken=Box.move(s,k,'out',n);left-=taken;count+=taken}
       }
     }
@@ -474,7 +480,7 @@
       if(q.measure)return q.detail;
       if(due.length)return '还缺 '+due.length+' 种 · '+M.labels[due[0].id]+'差 '+due[0].gap;
       if(!share.length&&supplies(s,key).length)return '材料已并入前面的计划';
-      if(share.some(a=>a.take))return '仓库里有余量，记得先领料';
+      if(share.some(a=>a.take))return '保管区有余量，记得先领料';
       const path=total(s,[{key}]).steps;
       return path.length>1?'先做「'+catalog[path[0]].title+'」':
         progress(s,key).ready?'现在可以动手':'材料够了，还要做点准备';
@@ -492,7 +498,7 @@
     }
     function costRows(items){
       return items.map(({id,n,have,missing,stock,source})=>{
-        const gap=Math.max(0,missing-stock),detail='手头 '+have+(stock?' · 库里 '+stock:'');
+        const gap=Math.max(0,missing-stock),detail='可用 '+have+(stock?' · 保管区 '+stock:'');
         const word=!missing?'已备齐':gap?'差 '+gap:'可出库';
         return '<div class="hope-row'+(gap?'':' met')+'">'+item(id==='coins'?'coin':id)+
           '<div><b>'+M.labels[id]+' × '+n+'</b>'+small(detail+(gap?' · '+word:''))+'</div>'+
@@ -509,11 +515,11 @@
       const word=!rows.length?'费用估算':unbuilt.length?'先建工场，再估齐料时间':minutes?'建材预计还要 '+eta(minutes):
         pending.length||rows.some(a=>a.missing||a.stock&&a.have<a.n)?'建材凑齐了，记得先领料':'建材已经备齐';
       const lines=pending.map(a=>{
-        const q=X.plans[a.site],details='需 '+a.n+' · 手头 '+a.have+' · 在库 '+a.stock+' · 工场可领 '+a.ready;
+        const q=X.plans[a.site],details='需 '+a.n+' · 可用 '+a.have+' · 保管区 '+a.stock+' · 工场可领 '+a.ready;
         const issue=!a.built?'还没有'+q.name:a.full?'仓满已停工，先领走':a.batches>1?'要分 '+a.batches+' 趟领':'';
         let timing=!a.missing?'领走 '+a.take+' 份就够了':!a.built?'还有 '+a.missing+' 份没有来源':
           '再产 '+a.missing+' 份要'+F.realTime(a.minutes)+'，'+localTime(a.minutes,now);
-        if(a.staffed)timing+='。'+q.worker+'还帮忙'+F.realTime(a.left)+'，到期恢复单倍';
+        if(a.staffed)timing+='。'+q.worker+(a.paused?'的工时已暂停，领料后还能帮忙':'还帮忙')+F.realTime(a.left)+'，到期恢复单倍';
         const label=a.built?a.ready?'去领料':'去工场':'去建造';
         return '<div class="estimate-row"><div><b>'+M.labels[a.id]+' · '+(a.missing?'差 '+a.missing+' 份':'可领齐')+'</b>'+
           small(details)+small((issue?issue+'。':'')+timing)+'</div>'+btn('worksSite',label,'soft',a.site)+'</div>';
@@ -521,7 +527,7 @@
       const extras=[];
       if(pre.length||req.length)extras.push('还有前置条件，先做「'+(pre.length?catalog[pre[0]].title:req[0].what)+'」。');
       if(other.length)extras.push('另缺'+other.map(a=>M.labels[a.id]+' × '+a.gap).join('、')+'。');
-      if(rows.some(a=>a.batches>1||a.full))extras.push('估算按及时领料计算。工场放满就停，雇期照走。');
+      if(rows.some(a=>a.batches>1||a.full))extras.push('按及时领料估算。工场放满时，生产和帮工计时一起暂停，领料后继续。');
       if(minutes||pending.length)extras.push('按当前等级同时生产，只估建材，不含凑钱、其他物资和动工时间。');
       const links=[];
       if(buy){
@@ -534,7 +540,7 @@
           small(h.days+' 个谷中日 · '+h.price+' 金币')+'</div>'+btn('worksSite','去工场','soft',h.site)+'</div>').join('');
         links.push('<div class="estimate-work"><b>请人帮忙 · 可省'+F.realTime(hire.saved)+'</b>'+
           small('工钱 '+hire.price+' 金币，算上工程费用，'+balance(hire.price)+'。'+(unbuilt.length?'只算现有工场，':'')+
-            '预计还要'+eta(hire.minutes)+'。'+(hire.hires.some(h=>h.days>1)?'雇期内每现实 12 小时能装满一仓，记得分批领。':''))+choice+'</div>');
+            '预计还要'+eta(hire.minutes)+'。'+(hire.hires.some(h=>h.days>1)?'从空仓开始，帮工连续工作 12 小时会装满。放满后保留剩余工时。':''))+choice+'</div>');
       }else if(minutes&&rows.some(a=>a.staffed))extras.push('已把剩余雇期算在内，不能重复雇人。');
       return '<div class="estimate-lead"><b>'+word+'</b>'+
         small((key?'本项和前置':'全部计划')+'要 '+coins+' 金币 · 手头 '+s.coins+' · '+balance(0))+'</div>'+
@@ -564,7 +570,7 @@
       if(index<0){hopes();return}
       const {q,req,items,n,need,ready,take}=progress(s,key),steps=req.map(r=>{
         const ok=r.have>=r.need;
-        const text=r.remaining?'现实还要 '+F.realTime(r.remaining):Math.min(r.have,r.need)+' / '+r.need;
+        const text=r.detail||(r.remaining?'现实还要 '+F.realTime(r.remaining):Math.min(r.have,r.need)+' / '+r.need);
         return '<div class="hope-row'+(ok?' met':'')+'"><div><b>'+r.what+'</b>'+small(text)+'</div>'+
           (ok?'<span>已完成</span>':go(r.go,'去看看','sub'))+'</div>';
       }).join('');
@@ -609,7 +615,7 @@
       const detail=list.map((e,i)=>{
         const share=info.shares[e.key];
         return '<details><summary>'+ (i+1)+' · '+catalog[e.key].title+'</summary>'+
-          (share.map(a=>small(M.labels[a.id]+' × '+a.due+'　手头 '+a.hand+' · 库里 '+a.take+' · 差 '+a.gap)).join('')||
+          (share.map(a=>small(M.labels[a.id]+' × '+a.due+'　可用 '+a.hand+' · 保管区 '+a.take+' · 差 '+a.gap)).join('')||
             small(catalog[e.key].measure?'这一件不用准备材料。':'这件事的材料已经计入前面的计划。'))+
           keyBtn(e.key,'去看这件事','sub')+'</details>';
       }).join('');
@@ -617,7 +623,7 @@
         '含必要的前几级工程。共用的建筑只算一次，留作晚饭的不计入。')+
         controls(info.take?btn('hopeTake','按总缺口取出 '+info.take+' 份','primary','all'):'',btn('warehouse','去仓库'),back())+
         budgetBox(s)+costRows(info.items)+'<div class="hope-heading">按计划顺序分配</div>'+
-        note('先用手头的，再算仓库里的。同一份只算一次。这里只是估一估，物品仍然随你用。')+detail+controls(back()));
+        note('可用量已含周转区，缺的部分再从保管区找。这里只是估一估，物品仍然随你用。')+detail+controls(back()));
       watchEstimate();
     }
     function hopePick(key=''){

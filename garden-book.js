@@ -229,7 +229,7 @@
         sync();here(()=>{close();S.lookAt(1380);flash('木牌上写着「'+s.garden.name+'」。')});
       },
       tieRibbon(color){if(G.tie(state(),color)){close();sync();S.lookAt(785);flash('树枝上系好了'+ribbon[color]+'的布带。')}},
-      treePick(id){if(G.apple(state(),id==='share')){close();sync();S.lookAt(785);Nature.play('harvest');flash(id==='share'?'分了一颗，还有一颗带回家。':'两颗苹果放进了背篓。')}},
+      treePick(id){if(G.apple(state(),id==='share')){close();sync();S.lookAt(785);Nature.play('harvest');flash(id==='share'?'分了一颗，另一颗入库了。':'两颗苹果已入库。')}else flash('仓库放不下，苹果还在树上。')},
       treeLights(){here(()=>{
         const s=state();
         const i=s.garden.layout.indexOf('lamppost');
@@ -254,7 +254,7 @@
         close();S.gardenMoment('layout');sync();if(i!=='box')S.lookAt(G.slots[+i][0]);Nature.play('chop');flash(i==='box'?'收好了，想摆就再拿出来。':'摆好了。');
       },
       gardenGet(id){
-        const result=G.collect(state(),id);if(!result)return;
+        const result=G.collect(state(),id);if(!result){if(!Warehouse.free(state()))flash('仓库满了，腾出地方再来吧。');return}
         close();sync();Nature.play(id==='border'?'harvest':'water');
         flash(id==='border'?'采到一束雏菊。'+(state().garden.pages.border>1?'还有一包菜籽。':''):
           (result.n?'浇好 '+result.n+' 畦菜。':'地里都不缺水。')+(result.fresh?'找到一片薄荷。':''));

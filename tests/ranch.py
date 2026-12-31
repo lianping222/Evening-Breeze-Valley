@@ -90,6 +90,7 @@ def play(g):
       for(const k of Farm.ids)s.bag[k]=300;
       s.bag.wood=2000;
       for(const k of Ranch.resources)s.ranch.stock[k]=5000;
+      if(!Warehouse.upgrade(s))throw Error('先扩建木棚仓，留足14天积蛋和整群产物的仓位');
       Farm.reserve(s,'carrot',299);""")
     c("context");g.page("ranch");c("pen","pig");g.page("ranchUpgrade")
     assert p.locator('#panel button[data-act="ranchBuild"]').is_disabled()

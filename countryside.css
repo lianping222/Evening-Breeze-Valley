@@ -1,17 +1,34 @@
 .lake-link{background:linear-gradient(115deg,#142943fc 8%,#224364ed 47%,#21526b51),url(assets/lake.webp) center 45%/cover}
 .plan-link{background:linear-gradient(115deg,#683816f8 10%,#915929e8 45%,#e3bd4837),url(assets/wheat.webp) center 15%/cover}
 .new-pages{margin-bottom:10px}
+.royal-vista{position:relative;isolation:isolate;display:block;width:100%;padding:0;overflow:hidden;border:1px solid #956942;border-radius:18px;background:#24404a;box-shadow:0 2px 4px #54321733;text-align:left;color:#fff1bf}
+.royal-vista canvas{display:block;width:100%;height:auto}
+.royal-vista span{position:absolute;bottom:0;width:100%;left:0;padding:42px 15px 10px;background:linear-gradient(transparent,#142e35e8);text-shadow:0 1px 3px #142e35}
+.royal-vista b{font:700 19px/1.3 var(--hand)}
+#panel .royal-vista small{display:block;color:#fffadf;font-size:13px}
+.royal-vista em{position:absolute;right:12px;bottom:13px;font:600 14px var(--hand);background:#183e46ad;border:1px solid #ffedb987;border-radius:17px;padding:6px 10px}
+@media(max-width:440px){
+  .royal-vista span{padding:20px 9px 6px}.royal-vista b{font-size:15px}
+  #panel .royal-vista small{font-size:11px}.royal-vista em{right:7px;bottom:7px;font-size:12px;padding:5px 7px}
+}
 #panel[data-page="journal"] .controls+.new-pages{margin-top:10px}
 #panel[data-page="journal"] .tile span{overflow-wrap:anywhere;min-width:0}
 #panel[data-page="journal"] .tile canvas{flex-shrink:0}
 .royal-link{background:linear-gradient(110deg,#32214af7,#40304fd9 57%,#40334b47),url(assets/kingdom.webp) center 30%/cover}
-.book-jumps{display:flex;position:sticky;top:-23px;margin:1px auto 10px;background:#fff5ddf9;padding:5px 0;z-index:2;border-bottom:1px solid #c9a06d99}
-#panel .book-jumps .sub{flex:1;padding:3px;min-height:36px;font-weight:bold;color:#4f5638;font-size:15px}
+#panel[data-page="journal"]{padding-top:0}
+#panel[data-page="journal"] h2{padding-top:18px}
+.book-jumps{display:flex;position:sticky;top:0;margin:1px auto 10px;background:#fff5dd;padding:5px 0;z-index:2;border-bottom:1px solid #c9a06d99}
+#panel .book-jumps .sub{flex:1;padding:3px;min-height:40px;font-weight:bold;color:#4f5638;font-size:15px;position:relative}
+#panel .book-jumps .close{position:static;flex:0 0 40px;width:40px;height:40px;background:#f4e8ce}
+.book-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#bb5531;box-shadow:0 0 0 1px var(--cream);margin-left:5px;vertical-align:super}
+.book-jumps .book-dot{position:absolute;top:4px;right:6%;width:7px;height:7px}
+#mailCount.harvest:not(:empty),.book-dot.harvest{background:#557742;border-radius:65% 15% 65% 15%}
+#panel[data-page="journal"] button:not(.sub,.close){scroll-margin-top:58px}
 #panel .book-jumps .sub:hover{border-radius:18px;background:#f4dfad}
-.book-mark{scroll-margin-top:52px}
+.book-mark{scroll-margin-top:56px}
 .book-advice{width:100%;padding:11px 13px;text-align:left;background:#e2ebce;color:#425432;gap:.7em;border-radius:16px;font-size:14px}
 .book-advice span{flex:1}.book-advice svg{width:21px}
-@media(max-height:480px),(max-width:440px){.book-jumps{top:-12px}#panel .book-jumps .sub{font-size:13px}}
+@media(max-height:480px),(max-width:440px){#panel .book-jumps .sub{font-size:13px}}
 
 .royal-top{background:linear-gradient(110deg,#fff1cf,#f4d9a6);border:1px solid #b88546;border-radius:16px;padding:12px;display:flex;align-items:center;gap:13px;text-align:left}
 .royal-top canvas{width:64px;height:64px}.royal-top b{font:700 21px/1.45 var(--hand);color:#533916;overflow-wrap:anywhere}

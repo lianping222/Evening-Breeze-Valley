@@ -70,7 +70,7 @@
           q.next=path[0];
           const first=P.progress(s,q.next);
           q.cost=Object.fromEntries(first.items.map(a=>[a.id,a.n]));
-          q.needs=first.req.filter(a=>a.have<a.need).map(a=>a.what+' '+a.have+' / '+a.need);
+          q.needs=first.req.filter(a=>a.have<a.need).map(a=>a.detail||a.what+' '+a.have+' / '+a.need);
           q.go=first.q.go;
         }
       }
@@ -81,7 +81,7 @@
       const opened=n<=(yard?s.yardPlots:s.cleared);
       const mine=!opened?'还没翻土':!p?'空着，可以播种':F.data[p.id].name+(F.ripe(p)?'熟了':p.watered?' · 已浇水':' · 正在长');
       add(id,place,1,p?.id||F.crops[i%F.crops.length],(yard?'小院':'草甸')+'第 '+n+' 畦',+opened,1,
-        mine,'一畦一株，每茬收 2 份，吃饱后多 1 份。',['travel',place],id,
+        mine+(opened?' · 每畦通常收 '+F.cropYield(s)+' 份':''),'累计收满 12 畦后，每畦收 10 份。吃饱后多 1 份。',['travel',place],id,
         {description:yard?'院里从三畦起步，可以开到六畦。':'草甸能再开四畦，和小院分开开荒。'});
     }
     T.fields.forEach((f,i)=>{
@@ -137,7 +137,7 @@
       add('works-'+id,'works',4,id,q.name,n,q.rates.length,
         !n?'还没开工':n+' 级。每天 '+X.output(s,id)+' 份'+product+'，可领 '+X.ready(s,id)+' / '+X.capacity(s,id)+' 份。',
         '常规日产 '+rate+' 份'+product+'，雇工时 '+2*rate+' 份，能存 '+3*rate+' 份。',
-        ['worksSite',id],'works-'+id+'-'+q.rates.length,{description:q.text+' 仓满后先领取，满仓时雇期仍照走。'});
+        ['worksSite',id],'works-'+id+'-'+q.rates.length,{description:q.text+' 工场放满时，帮工计时暂停。领走建材后按剩余工时继续。'});
     }
     for(const k of Gear.ids){
       const n=Gear.level(s,k),q=Gear.tools[k],high={...s,gear:{...s.gear,[k]:4}};
@@ -158,7 +158,7 @@
       const last=system.tiers.at(-1);
       add(id,place,5,last.icon,title,system.level(s),system.tiers.length,
         system.title(s)+' · '+verb+' '+system.capacity(s)+' 份。',last.name+' · '+verb+' '+last.size+' 份。',
-        [action],id+'-'+system.tiers.length,{description:id==='store'?'背篓和仓库分开。卖货、开工都不会用到存进去的东西。':'每天最多五次成交，运具越大，一趟能卖的东西越多。'});
+        [action],id+'-'+system.tiers.length,{description:id==='store'?'周转区的物资可直接卖或开工用。保管区里的要先取出。':'全谷每天前五笔合计多得 10%，之后仍可照常卖。整车一起卖算一笔。'});
     }
     const age=G.age(s),tree=s.garden;
     const events=[tree.planted,tree.ribbon,tree.first,tree.fruit,tree.opened];
@@ -285,19 +285,20 @@
   function requirements(g,b,q){
     const s=g.s;
     const rows=Object.entries(q.cost).filter(([,n])=>n>0).map(([k,n])=>{
-      const have=M.amount(s,k),gap=Math.max(0,n-have);
-      const stock=k==='coins'?0:Warehouse.maximum(s,k,'out')+(k==='wool'?Warehouse.maximum(s,'fleece','out'):0);
+      const have=M.amount(s,k),stock=(s.warehouse.stock[k]||0)+(k==='wool'?s.warehouse.stock.fleece:0);
+      const gap=Math.max(0,n-have-stock),take=Math.min(stock,Math.max(0,n-have));
       const [title,act,arg]=routeFor(s,k);
-      const link=gap?b('source',title,()=>goHome(g,[act,arg]),'soft',k):'<em>齐了</em>';
+      const link=gap?b('source',title,()=>goHome(g,[act,arg]),'soft',k):
+        take?b('source','去取料',()=>goHome(g,['warehouse']),'soft',k):'<em>齐了</em>';
       return '<div class="kg-row">'+g.item(k==='coins'?'coin':k)+'<span><b>'+unit(k,n)+'</b>'+
-        small('手头 '+have+(stock?' · 在库 '+stock:'')+(gap?' · 还需准备 '+gap:''))+'</span>'+link+'</div>';
+        small('可用 '+have+(stock?' · 保管区 '+stock:'')+(gap?' · 还需准备 '+gap:''))+'</span>'+link+'</div>';
     }).join('');
     const conditions=q.needs.map(t=>'<li>'+g.html(t)+'</li>').join('');
     const next=q.next?P.catalog[q.next].title:'回家后可以做的事';
     if(q.complete)return '<div class="kg-achieved">这一项，你的庄园也做到了。</div>';
     return '<div class="kg-step"><b>下一步 · '+g.html(next)+'</b>'+
       (conditions?'<ul>'+conditions+'</ul>':'')+rows+
-      (rows?small('只列下一步用量。晚饭留菜不算在内，库存需要先取出。'):'')+'</div>';
+      (rows?small('只列下一步用量。可用量已含周转区，不含留菜。保管区的物资需先取出。'):'')+'</div>';
   }
   function confirmPlan(g,q,returnTo,replace=''){
     const {button:b,show}=controls(g),{controls:bar,html,item}=g;

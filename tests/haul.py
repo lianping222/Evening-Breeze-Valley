@@ -30,11 +30,13 @@ def play(g):
     c("haulMax","tomato");u("s.haul.plan.egg===1&&s.haul.plan.tomato===11")
     g.shot("haul-manual")
     c("toMarket","sell");g.page("market-sell")
-    u("Haul.count(s)===12&&Haul.value(s)===60&&!Haul.trips(s)")
-    c("sellCheck");g.page("sellCheck");c("close")
+    u("Haul.count(s)===12&&Haul.baseValue(s)===60&&Haul.value(s)===66&&!Haul.trips(s)")
+    c("sellCheck");g.page("sellCheck")
+    assert "共 66 金币" in p.inner_text('#panel') and "加成 6 金币" in p.inner_text('#panel')
+    c("close")
     assert g.state()["haul"]["trip"]==0
-    c("context");c("sellOne","egg");u("Haul.trips(s)===1&&Haul.count(s)===11&&s.coins===25")
-    c("sell","tomato");u("Haul.trips(s)===2&&!Haul.count(s)&&s.bag.tomato===43&&s.coins===80")
+    c("context");c("sellOne","egg");u("Haul.trips(s)===1&&Haul.count(s)===11&&s.coins===26")
+    c("sell","tomato");u("Haul.trips(s)===2&&!Haul.count(s)&&s.bag.tomato===43&&s.coins===86")
     assert disabled("sellCheck")
     c("tab","store");c("buy","milk");c("tab","sell")
     assert disabled("sellCheck")
@@ -50,23 +52,29 @@ def play(g):
     u("Haul.trips(s)===4&&!Haul.count(s)&&s.bag.strawberry===2&&s.kept.strawberry===2")
     c("haulReturn");c("haulAgain");g.page("haul")
     c("toMarket","sell");g.page("market-sell");c("sellOne","tomato")
-    u("!Haul.canSell(s)&&Haul.count(s)===11")
-    assert disabled("sellOne") and disabled("sellCheck")
-    g.shot("haul-limit")
+    u("Haul.canSell(s)&&!Haul.left(s)&&Haul.count(s)===11&&Haul.value(s)===55")
+    assert not disabled("sellOne") and not disabled("sellCheck")
+    g.shot("haul-regular-price")
     c("tab","buy");c("buy","tomato");u("s.seeds.tomato===4&&Haul.trips(s)===5")
     c("close");g.move("wood");g.move("village");c("context")
-    assert disabled("sellCheck")
+    assert not disabled("sellCheck")
+    before=g.state()["coins"]
+    c("sellCheck");g.page("sellCheck")
+    assert "按原价成交" in p.inner_text('#panel')
+    c("sell","all");u(f"Haul.trips(s)===6&&s.coins==={before+60}")
+    c("close");g.move("wood");g.move("village")
     reopen(1440);c("context");g.page("market-sell")
     assert not disabled("sellCheck")
     c("sellCheck");c("sell","all");u("Haul.trips(s)===1")
-    print("货单、仓库入口、预留、按批和整车卖出、重运、成交上限、购物和跨日重载通过",flush=True)
+    print("货单、仓库入口、预留、按批和整车卖出、前五笔加成、第六笔原价、购物和跨日重载通过",flush=True)
 
     # 预置城堡与物资。每级都用实际界面购买，不直接改运输等级。
-    g.fixture("""Farm.travel(s,'ranch',798,641);s.coins=15000;
+    g.fixture("""Farm.travel(s,'ranch',798,641);s.coins=15000;s.harvests=12;
       for(const k of Farm.ids)s.bag[k]=250;
       for(const k of Ranch.resources)s.ranch.stock[k]=300;
       for(const [i,id] of Ranch.buildings.entries())Ranch.build(s,id,i);""")
     c("bag");c("haulGear");g.page("haulGear")
+    assert '累计收菜 12 / 12 畦' in p.inner_text('#panel')
     for level,cap in enumerate([30,60,150,360],2):
         c("haulUpgrade");g.page("haulGear")
         u(f"Haul.level(s)==={level}&&Haul.capacity(s)==={cap}&&Haul.count(s)==={cap}")

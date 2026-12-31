@@ -9,7 +9,7 @@ from urllib.request import urlopen, Request
 from urllib.parse import urlsplit
 
 from browser import ROOT, Game, serve, sync_playwright
-from migration import archive, seed_13, verify_13, seed_14, verify_14
+from migration import archive, seed_13, verify_13, seed_14, verify_14, verify_16
 
 
 def routes(url):
@@ -274,7 +274,7 @@ def upgrade(engine, interrupted=False, from_11=False, from_12=False, from_13=Fal
             p.reload(wait_until="load")
             p.wait_for_selector(".begin:enabled")
             assert p.evaluate("Farm.key")==old_key and p.evaluate("localStorage.getItem(Farm.key)")==legacy
-            assert p.evaluate("localStorage.getItem('evening-breeze.valley.save.6')===null")
+            assert p.evaluate("localStorage.getItem('evening-breeze.valley.save.7')===null")
             print(f"{engine} 升级缺图时，旧版仍可断网重开，存档逐字节保留",flush=True)
             ctx.set_offline(False)
             Upgrade.interrupted_install=False
@@ -306,12 +306,13 @@ def upgrade(engine, interrupted=False, from_11=False, from_12=False, from_13=Fal
         p.close()
         observer.evaluate("()=>awaitState('activated')")
         g=Game(ctx,url,engine,844,True);p=g.p
-        assert p.evaluate("Farm.key==='evening-breeze.valley.save.6'"), "旧页面关闭后未进入新版"
+        assert p.evaluate("Farm.key==='evening-breeze.valley.save.7'"), "旧页面关闭后未进入新版"
         assert p.evaluate("localStorage.getItem(Farm.key)===null")
         observer.close()
         check_cache(p)
         g.click("start")
-        g.until("s.v===6&&s.name==='阿禾'&&s.dog==='杏子'&&s.day===22&&s.coins===264&&s.bag.egg===13&&s.hens===4&&s.plots.length===10&&s.plots[1].watered&&s.seeds.carrot===7&&s.decor===3")
+        g.until("s.v===7&&s.name==='阿禾'&&s.dog==='杏子'&&s.day===22&&s.coins===264&&s.bag.egg===13&&s.hens===4&&s.plots.length===10&&s.plots[1].watered&&s.seeds.carrot===7&&s.decor===3")
+        verify_16(p,g.state())
         assert p.evaluate("key=>localStorage.getItem(key)",old_key)==legacy
         assert p.locator(".music").get_attribute("aria-label")=="开启声音"
         ctx.set_offline(True)
@@ -340,6 +341,7 @@ def upgrade(engine, interrupted=False, from_11=False, from_12=False, from_13=Fal
         p.reload(wait_until="load");g.click("start")
         p.wait_for_selector("#world:visible")
         assert g.state()["coins"]==264 and g.state()["dog"]=="杏子"
+        verify_16(p,g.state())
         assert p.evaluate("key=>localStorage.getItem(key)",old_key)==legacy
         if from_14:
             assert g.state()["place"]=="coast"

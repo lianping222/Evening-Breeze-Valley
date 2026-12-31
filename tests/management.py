@@ -13,12 +13,13 @@ def run(g):
     g.raw('#kingTour [data-tour=exit]');p.wait_for_function("!KingVisit.active()")
     u("s.place==='cottage'&&s.coins===20&&!s.crown.royal")
     g.fixture("""s.day=3;s.coins=400;Ledger.start(s);
-      s.bag.tomato=6;s.bag.egg=6;s.bag.wood=5;s.bag.duckEgg=4;
+      s.bag.tomato=6;s.bag.egg=6;s.bag.wood=8;s.bag.duckEgg=4;
       Farm.reserve(s,'tomato',4);Farm.reserve(s,'duckEgg',1);Hopes.addPlan(s,'haul-2');""")
     c("journal");c("outlook");g.page("outlook");g.shot("outlook")
     c("outlook","cash");g.page("outlook");c("outlook","wait")
     assert g.state()["haul"]["mode"]=="auto"
     c("tomorrowField");g.page("tomorrowField");c("tomorrowField","dry");g.shot("crop-forecast")
+    assert '5 畦 × 3 轮 × 10 份 = 150 份' in p.inner_text('#panel')
     c("outlook");c("outlook","plan");c("packLook","plan");g.page("packLook")
     c("setLook");u("s.haul.mode==='manual'&&(s.haul.plan.wood||0)<=2&&s.haul.plan.tomato<=2")
     c("journal");c("daily");c("duckOrder");u("s.bag.duckEgg===1&&s.ledger.pages[0].duckOrder&&s.bag.milk===2")

@@ -8,6 +8,7 @@ const ready=Promise.resolve();
 let zen=false,focus=null,lastPortrait=false,s,t=0,zoom=1,camX=800,camY=450,view=[0,0,1600,900],
   lock=0,walking=false,dir=1,target=null,dog,fx=[],ball=null,people=[],gatherables=[],key='',bench=false,tableGuest='',sweep=false;
 let prints=[],foot=[null,null];
+const plotJobs=[];
 let goods=[], bagKey='',unread=false,signs=[],labels=[],post=document.getElementById('signs'),lastBounds='';
 let seed=17;
 const rand=()=>((seed=seed*16807%2147483647)/2147483647);
@@ -86,6 +87,7 @@ function move(a,x,y,speed,dt){
 }
 
 function setState(state,from=''){
+  plotJobs.length=0;
   Countryside.reset();s=state;zen=false;t=0;lock=0;walking=false;target=null;dir=s.x>1000?-1:1;fx=[];ball=null;
   bench=false;tableGuest='';sweep=false;lanternAt=-50;bloomAt=-60;prints=[];foot=[null,null];key='';people=[];bagKey='';focus=null;
   [s.x,s.y]=W.ground(s,s.x,s.y);
@@ -100,7 +102,7 @@ function setState(state,from=''){
   updateBasket();fit();resize();
 }
 function refresh(force=false){
-  const next=[s.day,s.place,s.eggs,s.cleared,s.sty,s.pig,s.finds.length,s.lettersRead.length,s.weather,s.wandering,s.hens,s.chicks.length,Math.floor(s.minute),s.role,s.buildings.length,s.bonds.neighbor,s.casts,s.guest,s.outing,s.festivalDay,s.visits.vera,s.visits.angler,s.visits.otto,s.visits.neighbor].join('|');
+  const next=[s.day,s.place,s.harvests,s.eggs,s.cleared,s.sty,s.pig,s.finds.length,s.lettersRead.length,s.weather,s.wandering,s.hens,s.chicks.length,Math.floor(s.minute),s.role,s.buildings.length,s.bonds.neighbor,s.casts,s.guest,s.outing,s.festivalDay,s.visits.vera,s.visits.angler,s.visits.otto,s.visits.neighbor].join('|');
   if(!force&&key===next)return;
   key=next;
   const before=people;
@@ -162,13 +164,38 @@ function positionLabels(){
 }
 function stop(){
   if(target?.pathOnly)[s.x,s.y]=W.ground(s,s.x,s.y);
+  if(plotJobs.length){plotJobs.length=0;focus=null}
   target=null;walking=false;lock=0;bench=false;tableGuest='';sweep=false;
 }
 function go(x,y,action,face){
-  stop();
+  stop();walkTo(x,y,action,face);
+}
+function walkTo(x,y,action,face){
   const points=W.route(s,[s.x,s.y],[x,y]);
   target={points,action,face};
   if(view[2]<1350)focus=points[0][0]+(face||0)*40;
+}
+// 只记住手点的菜畦。走到地边才做原来的单畦操作，播种和工具不排队。
+function queuePlot(i,action){
+  const [start,end]=W.plotRange(s),p=s.plots[i];
+  if(!Number.isInteger(i)||i<start||i>=end||!p||plotJobs.some(job=>job.i===i))return false;
+  const ripe=F.ripe(p);
+  if(!ripe&&p.watered)return false;
+  if(!plotJobs.length)stop();
+  plotJobs.push({i,p,ripe,action,day:s.day,place:s.place});
+  return true;
+}
+function cancelPlots(){if(plotJobs.length)stop()}
+function followPlots(){
+  const {i,p,ripe,action,day,place}=plotJobs[0];
+  if(s.place!==place||s.day!==day){stop();return}
+  // 路上浇过水、换过苗或刚好成熟，都不能把原先的浇水变成收菜。
+  if(s.plots[i]!==p||F.ripe(p)!==ripe||!ripe&&p.watered){
+    target=null;focus=null;plotJobs.shift();return;
+  }
+  if(target||t<lock)return;
+  const [x,y]=plots[i],face=s.x>x?-1:1;
+  walkTo(x-face*48,y+79,()=>{plotJobs.shift();action()},face);
 }
 function trail(path,action){
   stop();
@@ -333,6 +360,7 @@ function update(dt,keys){
     }
   }
   if(focus!==null){camX+=(focus-camX)*Math.min(1,dt*6.8);if(Math.abs(focus-camX)<2)focus=null}
+  if(plotJobs.length&&!keys.x&&!keys.y)followPlots();
   if(keys.x||keys.y){
     stop();
     const f=273*dt/Math.hypot(keys.x,keys.y);
@@ -390,6 +418,14 @@ function drawPlot(i){
   }else{
     const a=Farm.stage(p);
     if(p.watered&&a<2)oval(g,1,1,70,24,'#3b282445');
+    if(!zen&&plotJobs.length){
+      const job=plotJobs.find(q=>q.i===i);
+      if(job){
+        g.lineJoin='round';
+        shape(g,[[-68,-35],[66,-35],[82,31],[79,43],[-79,43],[-82,31]],
+          job.ripe?'#ffe78133':'#acf0ff33',job.ripe?'#ffef97':'#a8efff',job===plotJobs[0]?5:3);
+      }
+    }
     const size=[36,61,94][a];
     const plants=a===2&&p.id==='maize'?[[0,22,1.48]]:a===2&&p.id==='tomato'?[[0,18,1.25]]:[[-32,5,.93],[30,8,.94],[1,26,.98]];
     for(const [px,py,f] of plants){
@@ -877,7 +913,7 @@ function draw(){
   const bg=Air.imageFor(s);
   if(bg.naturalWidth)g.drawImage(bg,0,0,1600,900);
   else{g.fillStyle='#839775';g.fillRect(0,0,1600,900)}
-  distant();hearth();lightOnWater();snowTracks();
+  distant();window.Skyline?.view(g,s,t);hearth();lightOnWater();snowTracks();
   const list=[],[first,end]=W.plotRange(s);
   for(let i=first;i<end;i++)list.push([plots[i][1],()=>drawPlot(i)]);
   if(target?.points.length&&!target.pathOnly&&!zen)oval(g,...target.points.at(-1),15,6,'#fff5ce9a');
@@ -912,7 +948,7 @@ function draw(){
     oval(g,x,y,13,13,'#ad402b');oval(g,x-3,y-3,9,9,'#f4824c');oval(g,x-5,y-6,3,3,'#fff6bb');
   }
 
-  Air.light(g,s,t,lamps[s.place]);windows();bridgeLights();Air.weather(g,s,t);porchFirefly();
+  Air.light(g,s,t,lamps[s.place]);window.Skyline?.view(g,s,t,true);windows();bridgeLights();Air.weather(g,s,t);porchFirefly();
   if(s.place==='coast')Coast.lights(s,g,t);
   if(s.place==='garden')gardenGlow();
   Countryside.light(s,g,t,bench);Reunion.light(s,g,t);
@@ -993,7 +1029,7 @@ function snapshot(copy=false){
   if(copy)return canvas;
   try{return canvas.toDataURL('image/jpeg',.94)}catch(_){return null}
 }
-window.Scene={ready,setState,update,draw,pick,point,stop,go,work,rest,pat,call,fetchBall,sniff,text,splash,trail,plots,
+window.Scene={ready,setState,update,draw,pick,point,stop,go,queuePlot,cancelPlots,work,rest,pat,call,fetchBall,sniff,text,splash,trail,plots,
   shift,fit,magnify,pan,showLights,gardenMoment,resolveSign,snapshot,
   lookAt(x){if(view[2]<1350)focus=clamp(x,view[2]/2,1600-view[2]/2)},
   get zoom(){return zoom},get restAt(){return bench},get pathOnly(){return !!target?.pathOnly},

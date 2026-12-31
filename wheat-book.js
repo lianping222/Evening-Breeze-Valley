@@ -90,9 +90,9 @@
     }
     function wheatStore(){
       const s=state(),a=s.wheat,n=a.grain,price=W.quote(s);
-      page('wheatStore','山坡上的麦仓',header('麦粒 '+n+' 份 · 留种 '+a.seed+' 袋','收过 '+a.brought+' 份，今天每份能卖 '+price+' 金币。')+
+      page('wheatStore','山坡上的麦仓',header('麦粒 '+n+' 份 · 留种 '+a.seed+' 袋','收过 '+a.brought+' 份，今天每份底价 '+price+' 金币。')+
         p('种子单独装袋。卖光麦粒也能接着种，带去磨坊还能做面粉和饲料。')+
-        saleHint(s)+controls(btn('wheatSell','卖 1 份 · '+price,'soft','1',!n||!Haul.canSell(s)),n>1?btn('wheatSell','卖完 · '+n*price+' 金币','soft','all',!Haul.canSell(s)):'')+
+        saleHint(s)+controls(btn('wheatSell','卖 1 份 · '+Haul.proceeds(s,price),'soft','1',!n||!Haul.canSell(s)),n>1?btn('wheatSell','卖完 · '+Haul.proceeds(s,n*price)+' 金币','soft','all',!Haul.canSell(s)):'')+
         controls(back(),mill()));
     }
     function wheatSell(id){
@@ -114,7 +114,8 @@
     }
     function wheatReap(i){
       const n=W.reap(state(),+i);
-      if(n)act('harvest',wheat,'收下 '+n+' 份麦粒，留种一袋。');
+      if(n)act('harvest',wheat,'麦粒入库 '+n+' 份，留种一袋。');
+      else if(W.stage(state(),+i)===3)ui.flash('仓库放不下这一垄，麦子还在地里。');
     }
     return {wheat,furrow,wheatStore,wheatSell,wheatClear,wheatTill,wheatSow,wheatTend,wheatReap};
   }

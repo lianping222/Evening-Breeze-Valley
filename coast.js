@@ -3,6 +3,43 @@
   'use strict';
   const F=window.Farm;
   const create=()=>({stay:0});
+  const tools={
+    boat:{name:'白帆船',icon:'boat',levels:[2,3,4,5],unit:'趟 / 天',
+      costs:[{coins:65,wood:4},{coins:160,wood:8,beam:3},{coins:330,wood:12,beam:6}]},
+    net:{name:'撒网',icon:'castNet',levels:[6,10,15,20],unit:'份 / 网',
+      costs:[{coins:48,wood:2},{coins:116,wool:2},{coins:235,wool:4,cloth:2}]}
+  };
+  const trips=s=>tools.boat.levels[s.fleet.boat-1];
+  const size=s=>tools.net.levels[s.fleet.net-1];
+  const left=s=>Math.max(0,trips(s)-s.fleet.trips);
+  function improve(s,id,level){
+    if(s.place!=='coast'||!Object.hasOwn(tools,id)||s.fleet[id]!==level)return false;
+    const cost=tools[id].costs[level-1];
+    if(!cost||!Workshop.spend(s,cost))return false;
+    s.fleet[id]++;
+    F.note(s,tools[id].name+'升到了 '+s.fleet[id]+' 级。');
+    return true;
+  }
+  // 每段航行至多收一网。未抵达、过午夜、仓满都不改变当天的趟数。
+  function land(s,b,day){
+    if(s.place!=='coast'||!b?.arrived||!Number.isInteger(b.i)||!Sailing.stops[b.i])return {ok:false,reason:'invalid'};
+    if(b.fished)return {ok:false,reason:'used'};
+    if(day!==s.day)return {ok:false,reason:'day'};
+    if(!left(s))return {ok:false,reason:'limit'};
+    const n=size(s),pack={},main=F.seafood[b.i];
+    // 礁边鲳鱼、海湾鲜虾、岛边梭子蟹。每一网总量固定，配比随当天的鱼群变化。
+    for(let j=0;j<n;j++){
+      const id=j<n/2?main:F.seafood[Math.floor(F.chance(s.day,1100+s.fleet.trips*30+j)*F.seafood.length)];
+      pack[id]=(pack[id]||0)+1;
+    }
+    if(!Warehouse.room(s,pack)||Object.entries(pack).some(([id,qty])=>s.bag[id]+qty>100000000))return {ok:false,reason:'full'};
+    for(const [id,qty] of Object.entries(pack))s.bag[id]+=qty;
+    Warehouse.received(s,pack);
+    s.fleet.trips++;b.fished=true;
+    window.Ledger?.harvest(s,pack);
+    F.record(s,'firstNet','在'+Sailing.stops[b.i].name+'收起第一网海鲜，浪花溅到了船舷上。');
+    return {ok:true,n,pack};
+  }
   function restore(raw,day){
     if(!Number.isSafeInteger(raw?.stay)||raw.stay<0||raw.stay>day)throw Error('旅店的住客簿不完整。');
     return {stay:raw.stay};
@@ -17,15 +54,42 @@
   function actions(ui,state){
     const {btn,show,item,controls,html,travel}=ui;
     const here=fn=>state().place==='coast'?fn():travel('coast',fn);
+    const caption=s=>'今天还能捕 '+left(s)+' / '+trips(s)+' 趟 · 一网 '+size(s)+' 份';
+    function seaGear(){
+      const s=state();
+      const rows=Object.entries(tools).map(([id,q])=>{
+        const level=s.fleet[id],bill=q.costs[level-1];
+        const effect=q.levels[level-1]+(bill?' → '+q.levels[level]:'')+' '+q.unit;
+        const cost=bill?Object.entries(bill).map(([k,n])=>{
+          const have=Workshop.amount(s,k);
+          return '<span class="'+(have<n?'short':'')+'">'+Workshop.labels[k]+' '+have+' / '+n+'</span>';
+        }).join(''):'';
+        return '<section class="net-card">'+item(q.icon)+'<div><b>'+q.name+' · '+level+' 级</b><strong>'+effect+'</strong></div>'+
+          (bill?'<div class="net-cost">'+cost+'</div>'+btn('seaImprove','升到 '+(level+1)+' 级','primary',id+'-'+level,!Workshop.afford(s,bill)):'<b>已满级</b>')+'</section>';
+      }).join('');
+      const where=F.seafood.map((id,i)=>'<span>'+item(id)+Sailing.stops[i].name+' · '+F.data[id].name+'</span>').join('');
+      show('seaGear','船和渔网','<div class="net-count">'+caption(s)+'</div>'+rows+
+        '<p>材料按可用 / 所需显示。升级不重置已捕趟数，谷里午夜恢复。</p>'+
+        '<div class="net-fish">'+where+'</div>'+
+        '<p>每到一站能撒一网。收网成功才算一趟，海鲜自动入库。沿途看风景不限次数。</p>'+
+        controls(btn('sailing',Sailing.moored(s)?'回到帆船':'乘船出发','primary'),btn('warehouse','仓库'),btn('coast','回渡口','sub')),'wide-page net-page');
+    }
+    function seaImprove(key){
+      const [id,level]=key.split('-'),s=state();
+      if(!improve(s,id,+level)){seaGear();ui.flash('等级或材料变了，请重新确认。');return}
+      ui.sync();seaGear();Nature.play('chop');ui.flash(tools[id].name+'已升到 '+s.fleet[id]+' 级。');
+    }
     function coast(){
       const s=state(),sea=s.place==='coast';
       const trip=(id,pic,name,line,arg='')=>btn(id,item(pic)+'<span><b>'+name+'</b><small>'+line+'</small></span>','shore-card',arg);
       const lead='<div class="shore-post"><span>白帆渡口</span><small>'+F.clock(s)+'　·　'+F.skyName(s)+'</small></div>';
       show('coast','去看海吧',lead+'<div class="shore-days">'+
-        trip('sailing','boat','帆船出海','朝红旗掌舵 · '+Sailing.count(s)+' / 3 枚航印')+
+        trip('sailing','boat','帆船出海','到站撒网 · '+Sailing.count(s)+' / 3 枚航印')+
+        trip('seaGear','castNet','船和渔网',caption(s))+
         trip('tide','shell','礁石赶海','找找水泡和闪光 · '+Tide.count(s)+' / 12')+
         trip('balcony','house','住进海景旅店','和'+html(s.dog)+'在阳台看晚霞')+
         trip('rare','cria','海岸伙伴',Rare.headline(s,'sea'),'sea')+
+        trip('toMarket','hamper','去镇上卖货',Haul.left(s)?'还剩 '+Haul.left(s)+' 笔加成':'按正常价卖 · 不限次数','sell')+
         '</div>'+controls(btn('beach','坐下听海'),btn(sea?'close':'travel',sea?'去沙滩散步':'出发去海边','primary','coast'),btn('coastPhoto','寄明信片')),'wide-page shore-page');
     }
     function balcony(){
@@ -36,7 +100,7 @@
         '<div class="balcony-dusk"><b>给'+html(s.name)+'和'+html(s.dog)+'留的窗边座。</b><small>这片晚霞随时都能看，山谷的时间照常走。</small></div></div>'+
         controls(btn('coast','再逛逛'),btn('close','下楼去沙滩','primary'),btn('travel','回小屋','soft','cottage')),'balcony-page');
     }
-    return {coast,coastPhoto:()=>here(ui.photo),balcony:()=>here(balcony),sailing:()=>here(()=>Sailing.open(state(),ui)),
+    return {coast,seaGear:()=>here(seaGear),seaImprove,coastPhoto:()=>here(ui.photo),balcony:()=>here(balcony),sailing:()=>here(()=>Sailing.open(state(),ui)),
       tide:()=>here(()=>Tide.open(state(),ui)),beach:()=>here(()=>ui.rest('beach')),
       hunting(){
         const enter=()=>Hunting.open(state(),ui);
@@ -89,5 +153,5 @@
     }
     g.restore();
   }
-  window.Coast={create,restore,stay,actions,surf,lights,chime};
+  window.Coast={create,restore,stay,actions,surf,lights,chime,trips,left,size,land,tools,improve};
 })();

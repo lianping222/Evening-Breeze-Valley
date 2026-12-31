@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const key='evening-breeze.valley.save.6',millKey='evening-breeze.valley.save.5',
+  const key='evening-breeze.valley.save.7',coastKey='evening-breeze.valley.save.6',millKey='evening-breeze.valley.save.5',
     lakeKey='evening-breeze.valley.save.4',gardenKey='evening-breeze.valley.save.3',
     previousKey='evening-breeze.valley.save.2',legacyKey='evening-breeze.valley.save.1';
   const places=['yard','cottage','brook','village','wood','meadow','garden','lake','ranch','terrace','wheat','kingdom','throne','works','coast'];
@@ -11,6 +11,7 @@
   const foods={hen:['maize','grain'],pig:['carrot','maize','grain']};
   const troughSize=3;
   const newFish=['chub','tench','eel','salmon','koi','sturgeon'];
+  const seafood=['pomfret','prawn','blueCrab'];
   const fish=['carp','trout','perch','sunfish','pike','common','catfish','minnow','crayfish','moonfish',...newFish];
   const supplies=['milk','flour','pork','wood','honey'];
   const oldTime={tomato:72,carrot:42,cabbage:100,strawberry:135,maize:84};
@@ -49,7 +50,10 @@
     salmon:     {name:'红鲑',sale:34},
     koi:        {name:'锦鲤',sale:88},
     sturgeon:   {name:'金背鲟',sale:168},
-    duckEgg:    {name:'鸭蛋',sale:9}
+    duckEgg:    {name:'鸭蛋',sale:9},
+    pomfret:    {name:'鲳鱼',sale:5},
+    prawn:      {name:'海虾',sale:7},
+    blueCrab:   {name:'梭子蟹',sale:9}
   };
   const ids=Object.keys(data);
   const friends=['vera','otto','neighbor','angler'];
@@ -66,6 +70,7 @@
   const fresh=(id,age=0)=>({id,age,watered:false});
   const zero=list=>Object.fromEntries(list.map(k=>[k,0]));
   const ripe=p=>!!p&&p.age+1e-8>=data[p.id].time;
+  const cropYield=s=>s.harvests>=12?10:s.harvests>=8?6:s.harvests>=4?4:2;
   const stage=p=>ripe(p)?2:p.age>=data[p.id].time*.38?1:0;
   const snow=s=>s.weather==='rain'&&season(s.day)===2;
   const skyName=s=>snow(s)?'小雪':s.weather==='rain'?'小雨':night(s)>.55?'星夜':'晴';
@@ -90,7 +95,13 @@
   const hour=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(Math.floor(m%60)).padStart(2,'0');
   const clock=s=>hour(s.minute);
   const dawn=s=>s.minute>=330&&s.minute<510;
-  const dusk=s=>s.minute>=990&&s.minute<1215;
+  // 鱼讯、点灯和晚会共用同一份时段，换算本地时间时也以这里为准。
+  const visitingHours={dusk:[990,1215],bridge:[1185,300],lake:[1230,300]};
+  function inHours(s,key){
+    const [start,end]=visitingHours[key];
+    return start<end?s.minute>=start&&s.minute<end:s.minute>=start||s.minute<end;
+  }
+  const dusk=s=>inHours(s,'dusk');
   // 到了傍晚，家禽会早一点回到屋檐下避雨雪。收蛋和添粮不受时辰限制。
   const roosting=s=>s.minute<360||s.minute>=[1150,1120,1090,1130][season(s.day)]-(s.weather==='rain'?12:0);
   const trading=s=>s.minute>=420&&s.minute<1110;
@@ -120,13 +131,17 @@
   const price=(s,id)=>quote(s.day,id);
   const priceIn=(s,id)=>quote(s.day,id,true);
   const available=(s,id)=>s.bag[id]-s.kept[id];
-  const value=s=>ids.reduce((n,id)=>n+available(s,id)*price(s,id),0);
+  function value(s){
+    const base=ids.reduce((n,id)=>n+available(s,id)*price(s,id),0);
+    return window.Haul?.proceeds(s,base)??base;
+  }
   function reserve(s,id,n){
     if(!ids.includes(id)||!integer(n)||n>s.bag[id])return false;
     s.kept[id]=n;window.Haul?.reconcile(s);return true;
   }
   function take(s,id,n=1){
     if(!ids.includes(id)||!integer(n)||s.bag[id]<n)return false;
+    window.Warehouse?.consume(s,id,n);
     s.bag[id]-=n;s.kept[id]=Math.min(s.kept[id],s.bag[id]);window.Haul?.reconcile(s);return true;
   }
   const cleanName=(str,def)=>Array.from(String(str||'').replace(/[<>\u0000-\u001f\u007f-\u009f]/g,'').trim()).slice(0,10).join('')||def;
@@ -134,7 +149,8 @@
   const friend=(s,id)=>id==='neighbor'?neighbor(s):guestNames[id];
   function create(role,name,dog){
     return {
-      v:6,role,name:cleanName(name,'小禾'),dog:cleanName(dog,'六一'),
+      v:7,role,name:cleanName(name,'小禾'),dog:cleanName(dog,'六一'),
+      fleet:{boat:1,net:1,trips:0},
       garden:window.Garden?.create()||{},pasture:window.Pasture?.create()||{},
       lake:window.Lake?.restore()||{},stars:window.Stargaze?.restore()||{},
       rare:window.Rare?.create()||{},
@@ -177,7 +193,7 @@
   const mark=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,50}$/.test(v)&&!Object.hasOwn(Object.prototype,v);
   // 全量重建对象以排除导入文件的额外键。兼容原始 v1 的 6 格菜地与 5 类物品。
   function validate(raw){
-    requireValid(raw&&[1,2,3,4,5,6].includes(raw.v)&&['boy','girl'].includes(raw.role));
+    requireValid(raw&&[1,2,3,4,5,6,7].includes(raw.v)&&['boy','girl'].includes(raw.role));
     requireValid(typeof raw.name==='string'&&typeof raw.dog==='string');
     const old=raw.v===1,s=create(raw.role,raw.name,raw.dog);
     const scalar=['day','coins','eggs','hens','pet','seen','harvests','sold','decor'];
@@ -194,7 +210,12 @@
     }
     // 旧试玩档没有玉米和食槽。只给完整旧结构补初始种子和口粮，避免把新档缺项当成赠送。
     const previous=old||raw.v===2&&raw.granary===undefined&&raw.seeds?.maize===undefined&&raw.bag?.maize===undefined&&raw.kept?.maize===undefined;
-    const items=ids.filter(k=>(raw.v>=5||k!=='duckEgg')&&(!previous||k!=='maize')&&(raw.v>=4||!newFish.includes(k)));
+    const items=ids.filter(k=>(raw.v>=7||!seafood.includes(k))&&(raw.v>=5||k!=='duckEgg')&&(!previous||k!=='maize')&&(raw.v>=4||!newFish.includes(k)));
+    if(raw.v>=7){
+      const {boat,net,trips}=numbers(['boat','net','trips'],raw.fleet,5);
+      requireValid(boat>=1&&boat<=4&&net>=1&&net<=4&&trips<=boat+1);
+      s.fleet={boat,net,trips};
+    }
     Object.assign(s.seeds,numbers(previous?firstCrops:crops,raw.seeds));
     Object.assign(s.bag,numbers(old?[...firstCrops,'egg']:items,raw.bag));
     if(previous)s.granary.henMeal=s.fed?'grain':'';
@@ -306,20 +327,22 @@
       if(window.Rush)s.rush=window.Rush.validate(raw.rush);
       if(window.Charter)s.charter=window.Charter.validate(raw.charter,s);
       if(window.Haul)s.haul=window.Haul.validate(raw.haul,s);
+      if(raw.v>=6&&window.Rare)s.rare=window.Rare.restore(raw.rare,s.day);
       if(window.Warehouse)requireValid(raw.warehouse);
       if(window.Warehouse){
         const box=raw.warehouse;
         requireValid(box.stock&&box.carry);
-        s.warehouse=window.Warehouse.validate(raw.v===4?{...box,stock:{...box.stock,duckEgg:0},carry:{...box.carry,duckEgg:0}}:box,s);
+        const missing=zero(raw.v===4?[...seafood,'duckEgg']:seafood);
+        if(raw.v>=7)requireValid(box.fresh);
+        s.warehouse=window.Warehouse.validate(raw.v<7?{...box,stock:{...box.stock,...missing},carry:{...box.carry,...missing}}:box,s);
       }
       if(raw.v>=5){
-        if(window.Works)s.works=window.Works.validate(raw.works,s);
+        if(window.Works)s.works=window.Works.validate(raw.works,s,raw.v);
         if(window.Gear)s.gear=window.Gear.validate(raw.gear,s);
         if(window.Ledger)s.ledger=window.Ledger.validate(raw.ledger,s);
       }
       if(raw.v>=6){
         requireValid(raw.rare&&raw.coast&&raw.tide&&raw.sailing&&raw.hunting);
-        if(window.Rare)s.rare=window.Rare.restore(raw.rare,s.day);
         if(window.Coast)s.coast=window.Coast.restore(raw.coast,s.day);
         if(window.Tide)s.tide=window.Tide.restore(raw.tide);
         if(window.Sailing)s.sailing=window.Sailing.restore(raw.sailing);
@@ -388,6 +411,7 @@
     s.mood=Math.round(60+(s.mood-60)*.56**n);
     s.guest='';s.hiddenGift=false;s.seedParcel=false;s.pickedHoney=false;s.dayJoy=[];
     s.rodDay={dock:0,bridge:0,pool:0};
+    s.fleet.trips=0;
     s.dug=false;s.fishToday=0;s.dogFound=false;
     if(s.pig)s.pig=Math.min(4,s.pig+n);
     for(const k of ['finds','chatted','favors'])s[k]=[];
@@ -413,6 +437,21 @@
   const minuteMs=20000,dayMs=minuteMs*1440;
   function tick(s,dt){return advance(s,dt*1000/minuteMs)}
   const until=(s,m)=>(m-s.minute+1440)%1440;
+  function localWindow(s,key,now=Date.now(),round=0){
+    const [start,end]=visitingHours[key],open=inHours(s,key),active=open&&!round;
+    // 正赶上的那一场也算在内。从开场时间推后两轮，避免玩家自己跨午夜换算。
+    const wait=active?0:round*1440+(open?-((s.minute-start+1440)%1440):until(s,start));
+    const finish=active?until(s,end):wait+(end-start+1440)%1440;
+    const today=new Date(now).toDateString();
+    const time=minutes=>{
+      const date=new Date(Math.round((now+minutes*minuteMs)/60000)*60000);
+      return {day:date.toDateString(),clock:hour(date.getHours()*60+date.getMinutes())};
+    };
+    const a=time(wait),b=time(finish);
+    if(active&&finish*minuteMs<60000)return '现在，剩下不到 1 分钟';
+    const from=active?'现在':(a.day===today?'今天 ':'明天 ')+a.clock;
+    return from+' 至 '+(b.day===(active?today:a.day)?'':'明天 ')+b.clock;
+  }
   function realTime(minutes){
     const seconds=Math.max(0,Math.ceil(minutes*minuteMs/1000));
     if(seconds<60)return seconds+' 秒';
@@ -425,6 +464,7 @@
     const elapsed=s.stamp?Math.max(0,Math.min(525600,(now-s.stamp)/minuteMs)):0;
     s.stamp=Math.max(now,s.stamp);
     const days=advance(s,elapsed);
+    window.Works?.migrated(s);
     return {elapsed,days};
   }
   function plant(s,i,id){
@@ -438,10 +478,11 @@
     const p=s.plots[i];
     if(!p||!Number.isInteger(i))return;
     if(ripe(p)){
-      const bonus=s.full>0?1:0;
-      if(!integer(s.bag[p.id]+2+bonus)||!integer(s.harvests+1))return 'full';
-      s.bag[p.id]+=2+bonus;s.full-=bonus;s.harvests++;s.plots[i]=null;
-      window.Ledger?.harvest(s,{[p.id]:2+bonus});
+      const bonus=s.full>0?1:0,n=cropYield(s)+bonus,pack={[p.id]:n};
+      if(!integer(s.bag[p.id]+n)||!integer(s.harvests+1)||window.Warehouse&&!Warehouse.room(s,pack))return 'full';
+      s.bag[p.id]+=n;s.full-=bonus;s.harvests++;s.plots[i]=null;
+      window.Warehouse?.received(s,pack);
+      window.Ledger?.harvest(s,pack);
       record(s,'firstHarvest','收下了第一篮'+data[p.id].name+'。');
       return 'harvest';
     }
@@ -464,21 +505,39 @@
     if(crops.includes(id))s.seedParcel=true;
     return true;
   }
-  function sell(s,id,count){
-    const list=id==='all'?ids:ids.includes(id)?[id]:[];
-    if(count!==undefined&&(!integer(count)||count===0||count>available(s,id)||id==='all'))return 0;
-    const v=list.reduce((n,k)=>n+price(s,k)*(count??available(s,k)),0);
-    if(!integer(s.coins+v)||!integer(s.sold+v))return 0;
-    for(const k of list)s.bag[k]-=count??available(s,k);
-    s.coins+=v;s.sold+=v;window.Haul?.reconcile(s);
-    if(v)window.Ledger?.sale(s,id,count??0,v);
+  // 各摊位先核对库存。整单只结算一次，加成、金币上限和成交笔数在扣货前一起核实。
+  function settleSale(s,base,goods,remove){
+    if(!integer(base)||!base)return 0;
+    const v=window.Haul?.proceeds(s,base)??base;
+    if(!integer(s.coins+v)||!integer(s.sold+v)||window.Haul&&!window.Haul.sold(s,base))return 0;
+    window.Ledger?.observe(s);
+    remove();s.coins+=v;s.sold+=v;
+    // 每种货分别记数量，整笔收入只在第一行记一次。
+    Object.entries(goods).forEach(([k,n],i)=>window.Ledger?.sale(s,k,n,i?0:v));
+    return v;
+  }
+  function sellPack(s,pack){
+    const rows=Object.entries(pack);
+    if(!rows.length||rows.some(([k,n])=>!ids.includes(k)||!integer(n)||!n||n>available(s,k)))return 0;
+    const base=rows.reduce((total,[k,n])=>total+price(s,k)*n,0);
+    const v=settleSale(s,base,pack,()=>{
+      for(const [k,n] of rows){
+        window.Warehouse?.consume(s,k,n);s.bag[k]-=n;
+      }
+      window.Haul?.reconcile(s);
+    });
     if(v)record(s,'trade','把家里的收成带去卖，换回了 '+v+' 枚金币。');
     return v;
   }
+  function sell(s,id,count){
+    if(id==='all')return count===undefined?sellPack(s,Object.fromEntries(ids.filter(k=>available(s,k)).map(k=>[k,available(s,k)]))):0;
+    return ids.includes(id)?sellPack(s,{[id]:count===undefined?available(s,id):count}):0;
+  }
   function collect(s){
     const family=window.Ranch&&s.place==='ranch'?window.Ranch.collectAll(s,'hen'):null;
-    const n=Math.min(100000000-s.bag.egg,s.eggs);s.bag.egg+=n;s.eggs-=n;
-    if(n)window.Ledger?.harvest(s,{egg:n});
+    const n=Math.min(100000000-s.bag.egg,s.eggs,window.Warehouse?.free(s)??Infinity);
+    s.bag.egg+=n;s.eggs-=n;
+    if(n){window.Warehouse?.received(s,{egg:n});window.Ledger?.harvest(s,{egg:n})}
     return n+(family?.egg||0);
   }
   const hasPig=s=>!!s.pig||!!window.Ranch?.hasPig(s);
@@ -489,7 +548,7 @@
   // 喂食只用粮袋和可带走的收成。留给厨房的菜、钱和种子都不能动。
   function takeFood(s,who,id){
     if(!accepts(s,who,id)||!foodCount(s,id))return false;
-    if(id==='grain')s.granary.stock--;
+    if(id==='grain'){window.Warehouse?.consume(s,'grain',1);s.granary.stock--}
     else take(s,id);
     return true;
   }
@@ -574,26 +633,33 @@
   }
   function dig(s){
     const herd=window.Ranch&&s.place==='ranch'?window.Ranch.herd(s,'pig'):[];
-    const ripe=herd.filter(a=>window.Ranch.available(s,a)>0);
-    const extra=s.granary.found,base=!!s.pig&&!s.dug;
+    let left=window.Warehouse?.free(s)??Infinity;
+    if(!left)return false;
+    const base=!!s.pig&&!s.dug;
+    if(base)left--;
+    const extra=Math.min(s.granary.found,left),ripe=[];
+    left-=extra;
     let mushrooms=extra+Number(base&&s.pig===1),truffles=Number(base&&s.pig>1);
-    for(const a of ripe){
+    for(const a of herd){
       const n=window.Ranch.available(s,a);
+      if(!n||n>left)continue;
+      left-=n;ripe.push(a);
       const lucky=s.day-a.born>=7&&chance(s.day,a.id+177)<.25;
       mushrooms+=n-Number(lucky);truffles+=Number(lucky);
     }
     if(!(mushrooms+truffles)||!integer(s.bag.truffle+truffles)||!integer(s.bag.mushroom+mushrooms))return false;
     for(const a of ripe)window.Ranch.picked(s,a);
     s.bag.truffle+=truffles;s.bag.mushroom+=mushrooms;
+    window.Warehouse?.received(s,{mushroom:mushrooms,truffle:truffles});
     window.Ledger?.harvest(s,{mushroom:mushrooms,truffle:truffles});
     if(base)s.dug=true;
-    s.granary.found=0;
+    s.granary.found-=extra;
     const k=truffles?'truffle':'mushroom';
     record(s,'dig','小猪用鼻尖拱开松土，下面藏着一颗'+data[k].name+'。');
     return k;
   }
-  window.Farm={key,millKey,lakeKey,gardenKey,laying,hasPig,previousKey,legacyKey,places,data,ids,crops,fish,supplies,friends,friend,neighbor,addOnce,note,record,
-    minuteMs,dayMs,realTime,until,season,historicSeason,yearLength,seasonLength,dayOfSeason,seasonName,skyFor,skyName,snow,dawn,dusk,forecast,trading,isFair,marketSpecial,chance,
-    create,validate,cleanName,ripe,stage,hour,clock,night,roosting,tick,advance,newDay,away,travel,plant,buy,tend,sell,quote,price,priceIn,value,available,take,reserve,
+  window.Farm={key,coastKey,millKey,lakeKey,gardenKey,laying,hasPig,previousKey,legacyKey,places,data,ids,crops,cropYield,fish,seafood,supplies,friends,friend,neighbor,addOnce,note,record,
+    minuteMs,dayMs,realTime,until,inHours,localWindow,season,historicSeason,yearLength,seasonLength,dayOfSeason,seasonName,skyFor,skyName,snow,dawn,dusk,forecast,trading,isFair,marketSpecial,chance,
+    create,validate,cleanName,ripe,stage,hour,clock,night,roosting,tick,advance,newDay,away,travel,plant,buy,tend,sell,sellPack,settleSale,quote,price,priceIn,value,available,take,reserve,
     foods,troughSize,foodCount,feed,setAside,takeBack,collect,adopt,fieldCost,canClear,clearField,build,bringPig,dig};
 })();

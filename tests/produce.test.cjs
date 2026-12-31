@@ -15,6 +15,7 @@ function page(){
   }
   function canvas(item){
     const draws=[],g={
+      createLinearGradient(){return {addColorStop(){}}},
       save(){},restore(){},scale(){},rotate(){},translate(){},clip(){},moveTo(){},lineTo(){},
       beginPath(){},closePath(){},quadraticCurveTo(){},arc(){},ellipse(){},stroke(){},fill(){g.fills++},fills:0,
       drawImage(img,...args){draws.push([img.src,...args])}
@@ -24,7 +25,8 @@ function page(){
   }
   const env=vm.createContext({
     Image,Date:{now:()=>time},assetURL:file=>'local/'+file,
-    document:{querySelectorAll:()=>canvases.filter(c=>c.isConnected)},
+    Path2D:class{constructor(d){assert.ok(d&&!d.includes('NaN'))}},
+    document:{querySelectorAll:()=>canvases.filter(c=>c.isConnected),createElement:()=>canvas()},
     Actors:{draw(g,id){g.actor=id}},
     addEventListener(k,fn){assert.ok(!events[k]);events[k]=fn},
     setTimeout(fn,delay){timers.set(++seq,{fn,delay});return seq},
@@ -39,8 +41,24 @@ function page(){
     const [id,{fn,delay}]=timers.entries().next().value;
     time+=delay;timers.delete(id);fn();
   }
-  return {P:env.Produce,images,canvas,tick,timers,online:()=>events.online(),wait:n=>time+=n};
+  return {P:env.Produce,images,canvas,canvases,tick,timers,online:()=>events.online(),wait:n=>time+=n};
 }
+
+test('海鲜与撒网投入画面和背篓时复用手绘小图，离线不等外部图集',()=>{
+  const {P,images,canvas,canvases}=page(),c=canvas();
+  const goods=['pomfret','prawn','blueCrab','castNet'];
+  for(const key of goods){
+    P.picture(c,key);
+    assert.ok(canvases.at(-1).g.fills>3);
+    P.draw(c.g,key,3,60,74,100,60);
+    const [,x,y,w,h]=c.draws.at(-1);
+    assert.ok(w>0&&h>0&&Math.abs(x+w/2-60)<1e-6&&Math.abs(y+h-74)<1e-6);
+  }
+  assert.equal(images.length,0);assert.equal(c.draws.length,8);
+  P.creel(c.g,0,0,110,goods.slice(0,3));
+  assert.equal(canvases.length,5);assert.equal(c.draws.length,11);
+  assert.deepEqual(images.map(a=>a.src),['local/assets/homestead.webp']);
+});
 
 test('首屏登记图集时无请求，ready 当即完成，首次使用同一图集只发一次请求',async()=>{
   const {P,images,canvas}=page();

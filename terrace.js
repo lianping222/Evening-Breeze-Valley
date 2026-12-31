@@ -116,8 +116,9 @@
     const p=plantAt(s,i,j),a=s.terrace;
     if(!here(s)||!p||left(s,p))return false;
     const id=p.id,n=p.watered?3:2;
-    if(!valid(a.stock[id]+n)||!valid(a.seeds[id]+1)||!valid(a.picked[id]+1))return false;
+    if(!valid(a.stock[id]+n)||!valid(a.seeds[id]+1)||!valid(a.picked[id]+1)||window.Warehouse&&!Warehouse.room(s,{[id]:n}))return false;
     a.stock[id]+=n;a.picked[id]++;a.seeds[id]++;a.rows[i][j]=null;
+    window.Warehouse?.received(s,{[id]:n});
     if(!a.first[id]){
       a.first[id]=s.day;
       F.note(s,'收下第一茬'+crops[id].name+'。'+crops[id].text);
@@ -129,16 +130,16 @@
   const quote=(s,id)=>ids.includes(id)?Math.round(crops[id].sale*(.86+.28*F.chance(s.day,412+ids.indexOf(id))))+(F.isFair(s)?2:0):0;
   function sell(s,id,n=1){
     if(!here(s)||!ids.includes(id)||!n||!valid(n,s.terrace.stock[id]))return 0;
-    const v=quote(s,id)*n;
-    if(!valid(s.coins+v)||!valid(s.sold+v)||window.Haul&&!window.Haul.canSell(s))return 0;
-    s.terrace.stock[id]-=n;s.coins+=v;s.sold+=v;window.Haul?.sold(s);window.Ledger?.sale(s,id,n,v);return v;
+    return F.settleSale(s,quote(s,id)*n,{[id]:n},()=>{
+      window.Warehouse?.consume(s,id,n);s.terrace.stock[id]-=n;
+    });
   }
   function trade(s,id){
     if(!here(s)||!ids.includes(id)||!s.terrace.stock[id]||!s.ranch?.stock)return false;
     const pay=crops[id].trade,box=s.ranch.stock;
     if(Object.entries(pay).some(([k,n])=>!valid(box[k]+n)))return false;
     for(const [k,n] of Object.entries(pay))box[k]+=n;
-    s.terrace.stock[id]--;
+    window.Warehouse?.consume(s,id,1);s.terrace.stock[id]--;
     return true;
   }
   window.Terrace={crops,ids,fields,create,validate,opened,plantAt,progress,stage,left,ripe,harvests,kinds,

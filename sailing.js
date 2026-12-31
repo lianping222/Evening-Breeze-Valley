@@ -1,4 +1,4 @@
-// 白帆出海。每一段都从上一个浮标出发，只有靠岸时才写入纪念章。
+// 白帆出海。靠岸盖航印，自己撒网并把海鲜收进仓库才算一趟海捕。
 (() => {
   'use strict';
   const F=window.Farm,{min,max,sin,cos,abs,PI}=Math;
@@ -14,6 +14,10 @@
     return {marks:raw.marks};
   }
   const count=s=>s.sailing?.marks||0;
+  // 暂时去仓库腾地方或去看渔具，船仍在当前浮标。关掉面板就松缆，不写进存档。
+  const tied=new WeakMap();
+  const moored=s=>s?.place==='coast'&&tied.has(s);
+  const leave=s=>tied.delete(s);
   const clamp=x=>min(1,max(0,x));
   function launch(i){
     if(!Number.isInteger(i)||!stops[i])throw Error('没有找到这条航线。');
@@ -231,24 +235,90 @@
     }
     c.restore();
   }
-  function open(s,{show,save}){
+  function castNet(c,x,y,d,w,h,a,net){
+    const r=min(w*.175,h*.225),sx=x+80*d,sy=y-32*d;
+    const reach=1-(1-net.throw)**2,haul=net.lift;
+    const spread=(.1+.9*sin(net.throw*PI/2))*(1-.78*clamp(haul*1.7));
+    const lift=haul*haul*(3-2*haul),flight=reach*(1-lift);
+    const X=sx+(w*.71-sx)*flight,Y=sy+(h*.657-sy)*flight;
+    const jump=r*(.87*sin(PI*net.throw)+.34*sin(PI*lift));
+    const cx=X+sin(a*1.5)*flight*r*.025,cy=Y-jump+cos(a*2.6)*flight*r*.018;
+    const radius=r*spread,depth=.33+.18*(1-reach),rise=r*(.13+.31*(1-reach)+.54*sin(PI*lift));
+    const tide=clamp((net.throw-.7)/.3)*(1-lift);
+    c.save();c.lineJoin=c.lineCap='round';
+    dot(c,X,Y,radius,radius*.32,'#16384955');
+    if(tide){
+      for(let i=0;i<3;i++){
+        const p=(a*.65+i/3)%1;
+        c.globalAlpha=tide*(1-p);
+        c.beginPath();c.ellipse(X,Y,r*(1+p*.41),r*(.33+p*.13),0,0,tau);
+        c.strokeStyle='#dcffefac';c.lineWidth=1.7;c.stroke();
+      }
+    }
+    c.globalAlpha=1;
+    // 绳头跟着船艏起伏，收拢时先提网心，再把网坠和渔获往船边带。
+    c.beginPath();c.moveTo(sx,sy);
+    c.quadraticCurveTo((sx+cx)/2,(sy+cy-rise)/2+flight*r*.26,cx,cy-rise);
+    c.strokeStyle='#69402c';c.lineWidth=3;c.stroke();c.strokeStyle=flax;c.lineWidth=1.5;c.stroke();
+    const rings=5,knots=16;
+    function point(j,i){
+      const k=j/rings,b=(i+j*.5)*tau/knots;
+      return [cx+cos(b)*radius*k,cy-rise*(1-k)+sin(b)*depth*radius*k];
+    }
+    c.beginPath();
+    for(let i=0;i<knots;i++)c.lineTo(...point(rings,i));
+    c.closePath();c.fillStyle='#42777569';c.fill();c.strokeStyle='#704023';c.lineWidth=3;c.stroke();
+    c.strokeStyle='#ffce85';c.lineWidth=1.6;c.stroke();
+    if(haul>0&&net.pack){
+      const goods=Object.keys(net.pack).filter(k=>net.pack[k]);
+      goods.forEach((k,i)=>Produce.draw(c,k,3,cx+radius*.64*(i-(goods.length-1)/2),cy-rise*(i%2?.55:.23),r*.4,r*.35,true));
+    }
+    c.beginPath();
+    for(let i=0;i<knots;i++)for(let j=1;j<=rings;j++){
+      c.moveTo(...point(j-1,i));c.lineTo(...point(j,i));c.lineTo(...point(j-1,i+1));
+    }
+    c.strokeStyle=haul?'#ffebaf75':'#ffebafae';c.lineWidth=min(1.4,max(.45,radius*.015));c.stroke();
+    for(let i=0;i<knots;i++){
+      const [x,y]=point(rings,i);
+      dot(c,x,y,2.8,2.4,'#71432e');dot(c,x,y-.6,1.8,1.5,'#ffdb8a');
+      const p=net.splash;
+      if(p>0&&p<1)dot(c,x+(x-cx)*.25*p,y-r*(.36+.12*sin(i))*(p-p*p),1.7,2.4,'#f6fae6');
+    }
+    dot(c,cx,cy-rise,4.4,4.4,'#c45129');dot(c,cx,cy-rise-2,3.3,1.3,'#fff3bb');
+    c.restore();
+  }
+  function open(s,{show,save,worldClock}){
     const control=(id,label)=>'<button data-sail="'+id+'">'+label+'</button>';
     const body='<div class="sail-window"><canvas aria-label="白帆船和金毛，远处是落日下的海岸"></canvas>'+
-      '<div class="sail-head"><span></span><b></b><i></i></div>'+
+      '<div class="sail-head"><span></span><b></b><i></i><small></small></div>'+
       '<button data-sail="buoy"><svg viewBox="0 0 62 75" aria-hidden="true"><path d="M31 57V7" stroke="#613d2f" stroke-width="3"/>'+
       '<path fill="#de4937" d="M31 8Q47 6 58 16Q40 14 31 26Z" stroke="#973e35"/>'+
       '<path d="M18 61L24 39H38L44 61Q30 67 18 61" fill="#d34b2c" stroke="#803d35" stroke-width="2"/>'+
       '<path d="M22 47H40L41 52H21" fill="#fff8cd"/><circle cx="31" cy="6" r="3" fill="#ffdd89"/></svg></button>'+
       '<div class="sail-tools">'+control('quiet','看风景')+'</div>'+
-      '<div class="sail-foot"><div aria-live="polite"></div>'+control('next','继续扬帆')+'</div>'+
+      '<div class="sail-foot"><div aria-live="polite"></div><div class="sail-actions">'+
+      control('cast','<canvas data-item="castNet" aria-hidden="true"></canvas>撒网')+control('haul','收网')+
+      '<button data-act="warehouse">去仓库</button><button data-act="seaGear">渔具</button>'+
+      '<button data-act="toMarket" data-id="sell">去赶集</button>'+
+      control('next','继续扬帆')+'</div></div>'+
       control('resume','<span>返回航线</span>')+'</div>';
     show('sailing','白帆出海',body,'sail-page');
     const panel=document.querySelector('#panel'),root=panel.querySelector('.sail-window');
     const $=q=>root.querySelector(q),button=id=>$('[data-sail="'+id+'"]');
     const canvas=$('canvas'),paper=document.createElement('canvas'),c=canvas.getContext('2d');
     const sign=$('.sail-head'),buoy=button('buoy'),foot=$('.sail-foot div'),next=button('next');
+    const cast=button('cast'),haul=button('haul'),store=$('[data-act="warehouse"]'),gear=$('[data-act="seaGear"]');
+    const market=$('[data-act="toMarket"]');
     const reduce=matchMedia('(prefers-reduced-motion: reduce)');
-    let b=launch(count(s)%stops.length),t=0,quiet=false,frame=0,last=0,drawn=0,w,h,u,span,top;
+    const held=moored(s)?tied.get(s):null;
+    leave(s);
+    let b=held?.b||launch(count(s)%stops.length),t=0,quiet=false,frame=0,last=0,drawn=0,w,h,u,span,top;
+    let day=held?.day??s.day,pending=held?.pending||false,phase='',since=0,warning='';
+    function newDay(){
+      if(day===s.day)return false;
+      day=s.day;warning=pending?'新的一天到了。刚才那网没扣次数，可以重新撒网。':'';
+      pending=false;phase='';return true;
+    }
     const at=y=>top+y*span;
     function fit(){
       if(w===root.clientWidth&&h===root.clientHeight)return;
@@ -306,19 +376,39 @@
         const yy=at(b.aim);
         if(abs(yy-y)>7)dot(c,x,yy,12,4,'#fff1a2');
       }
-      vessel(c,s,x,y+wave,u*(.91+.23*b.y),a,b);
+      const scale=u*(.91+.23*b.y);
+      vessel(c,s,x,y+wave,scale,a,b);
+      if(!quiet&&(pending||phase==='lift'&&!reduce.matches)){
+        const age=t-since;
+        castNet(c,x,y+wave,scale,w,h,a,{
+          throw:phase==='throw'&&!reduce.matches?clamp(age/.76):1,lift:phase==='lift'?clamp(age/.85):0,
+          splash:phase==='throw'&&!reduce.matches?clamp((age-.63)/.32):0,pack:b.catchPack
+        });
+      }
       sign.style.setProperty('--sailed',100*b.way+'%');
     }
     function display(){
       const q=stops[b.i];
       sign.querySelector('span').textContent='白帆出海　·　航印 '+count(s)+' / 3';
       sign.querySelector('b').textContent=(b.arrived?'抵达':'驶向')+q.name;
+      const left=Coast.left(s),size=Coast.size(s);
+      sign.querySelector('small').textContent='剩 '+left+' 趟 · 一网 '+size+' 份';
       buoy.hidden=b.arrived;
       buoy.setAttribute('aria-label','驶向'+q.name+'的红色浮标');
       next.hidden=!b.arrived;
+      next.disabled=!!phase;
       next.textContent=b.i===stops.length-1?'再航行一次':'继续扬帆';
+      cast.hidden=!b.arrived||pending||b.fished||!left;
+      haul.hidden=!pending&&phase!=='lift';haul.disabled=!!phase;
+      haul.textContent=phase==='throw'?'撒网中…':phase==='lift'?'收网中…':'收网';
+      store.hidden=!(pending&&warning&&Warehouse.free(s)<size);
+      gear.hidden=!b.arrived||pending||!!phase||b.fished;
+      market.hidden=!b.fished||!!phase;
+      root.classList.toggle('at-stop',b.arrived);
       if(b.arrived){
-        foot.textContent='「'+q.mark+'」'+q.story;
+        const goods=b.catchPack&&Object.entries(b.catchPack).filter(([,n])=>n).map(([id,n])=>F.data[id].name+' × '+n).join('、');
+        foot.textContent=warning||(goods?'已入库 · '+goods:pending?'收网成功才算一趟。':
+          !left?'今天的海捕次数用完了，仍可继续航行。':'「'+q.mark+'」'+q.story);
       }else{
         foot.textContent=abs(q.lane-b.aim)<=.14?'对准了，顺风前进…':'点红旗或水面掌舵，让船与浮标平齐';
       }
@@ -326,17 +416,23 @@
     function step(now){
       frame=0;
       if(!root.isConnected||document.hidden)return;
-      if(now-drawn>=32){
+      const changed=newDay();
+      if(changed){display();drawn=0}
+      if((!reduce.matches||!b.arrived&&!quiet||!drawn||phase)&&now-drawn>=32){
         const dt=last?min((now-last)/1000,.5):0;
         last=drawn=now;t+=dt;
         if(!quiet&&sail(b,dt)){
           if(stamp(s,b))save();
           window.Nature?.play('bell');display();
-          if(document.activeElement===buoy||document.activeElement===document.body)next.focus({preventScroll:true});
+          if(document.activeElement===buoy||document.activeElement===document.body)(cast.hidden?next:cast).focus({preventScroll:true});
+        }
+        if(phase&&t-since>=(reduce.matches?.32:phase==='throw'?.95:.85)){
+          phase='';display();
+          if(!quiet)(pending?haul:next).focus({preventScroll:true});
         }
         paint();
       }
-      if(!reduce.matches||!b.arrived&&!quiet)frame=requestAnimationFrame(step);
+      frame=requestAnimationFrame(step);
     }
     function start(){
       cancelAnimationFrame(frame);last=drawn=0;
@@ -366,9 +462,44 @@
       }
     }
     function click(e){
-      switch(e.target.closest('button')?.dataset.sail){
+      const action=e.target.closest('button');
+      if(!root.isConnected||!action||action.disabled||action.hidden)return;
+      if(quiet&&action!==button('resume'))return;
+      if(action===store||action===gear){
+        if(b.arrived)tied.set(s,{b,day,pending});
+        return;
+      }
+      switch(action.dataset.sail){
+        case 'cast':
+          if(!b.arrived||pending||b.fished||phase)return;
+          worldClock?.();newDay();
+          if(!Coast.left(s)){display();return}
+          pending=true;phase='throw';since=t;warning='';
+          window.Nature?.play('water');display();paint();start();
+          break;
+        case 'haul':{
+          if(!b.arrived||!pending||b.fished||phase)return;
+          worldClock?.();
+          if(newDay()){display();paint();return}
+          const result=Coast.land(s,b,day);
+          if(result.ok){
+            save();pending=false;b.catchPack=result.pack;warning='';
+            phase='lift';since=t;
+            window.Nature?.play('harvest');
+          }else if(result.reason==='full'){
+            warning='这一网要 '+Coast.size(s)+' 个空位，仓库还空 '+Warehouse.free(s)+' 个。先去腾位置，回来再收。';
+          }else{
+            pending=false;
+            warning=result.reason==='day'?'已经过了午夜，请重新撒网。':result.reason==='limit'?'今天的海捕次数用完了。':'这网没收上来，可以继续航行。';
+          }
+          display();paint();start();
+          if(!store.hidden)store.focus({preventScroll:true});
+          else if(!phase)next.focus({preventScroll:true});
+          break;
+        }
         case 'next':
-          if(!b.arrived)return;
+          if(!b.arrived||phase)return;
+          pending=false;warning='';
           b=launch((b.i+1)%stops.length);display();start();window.Nature?.play('water');
           buoy.focus({preventScroll:true});break;
         case 'buoy':rudder(stops[b.i].lane);break;
@@ -388,7 +519,7 @@
     root.addEventListener('click',click);panel.addEventListener('keydown',key);
     document.addEventListener('visibilitychange',start);reduce.addEventListener('change',start);
     button('resume').hidden=true;
-    display();fit();resize.observe(root);cleanup.observe(panel,{childList:true});start();
+    newDay();display();fit();resize.observe(root);cleanup.observe(panel,{childList:true});start();
   }
-  window.Sailing={create,restore,open,count,total:stops.length,launch,steer,sail,stamp,stops};
+  window.Sailing={create,restore,open,count,moored,leave,total:stops.length,launch,steer,sail,stamp,stops};
 })();

@@ -5,7 +5,7 @@ const assert=require('node:assert/strict');
 global.window=global;
 for(const name of ['farm','life','homestead','friends','pasture','garden','fishing','air','world',
   'lake','ranch','terrace','wheat','workshop','works','gear','ledger','tiers','stargaze','haul','warehouse','rush','charter','hopes',
-  'caravan','puzzle','trail','crown','requests','yearbook','homecoming']){
+  'caravan','puzzle','trail','crown','requests','yearbook','homecoming','tide','sailing','coast','hunting','rare']){
   require('../'+name+'.js');
 }
 const {Farm:F,Life:L,Hearth:H,Friends:N,Garden:G,Angling:A,Valley:V,Lake:K,Ranch:R,Terrace:T,
@@ -71,16 +71,28 @@ for(const style of ['专注','早晚','慢游'])test((style==='慢游'?'现实�
     assert.ok(F.ids.every(k=>F.available(s,k)>=0));assert.ok(W.free(s)>=0);
     s=back;
   }
+  // 仓位不够就整仓取出，留给晚饭的苹果重新放回保管区，再核对手头的材料没变。
+  function space(n){
+    if(W.free(s)>=n)return;
+    const before=inventory(),apples=s.warehouse.stock.apple,free=s.bag.apple;
+    assert.ok(W.bulk(s,'all','out'));
+    if(apples)assert.equal(W.move(s,'apple','in',apples),apples);
+    assert.equal(s.bag.apple,free);assert.equal(s.warehouse.stock.apple,apples);
+    assert.deepEqual(inventory(),before);assert.ok(W.free(s)>=n);
+  }
   function works(){
     visit('works');
-    const before=inventory();
     if(X.ready(s)){
-      const pack=X.collect(s);
-      assert.ok(pack);
-      for(const [i,k] of materials.entries()){
-        const n=pack[k]||0;
-        assert.equal(stock(k),before[i]+n);
-        produced[k]+=n;
+      // 四处满仓的总和可能比小储物箱大，先收能放下的工场，再腾位置收余下的。
+      while(X.ready(s)){
+        space(Math.max(...X.ids.map(k=>X.ready(s,k))));
+        const before=inventory(),n=X.ready(s),pack=X.collect(s);
+        assert.ok(pack&&X.ready(s)<n);
+        for(const [i,k] of materials.entries()){
+          const qty=pack[k]||0;
+          assert.equal(stock(k),before[i]+qty);
+          produced[k]+=qty;
+        }
       }
       assert.equal(X.ready(s),0);
       rejects(()=>X.collect(s));
@@ -102,6 +114,8 @@ for(const style of ['专注','早晚','慢游'])test((style==='慢游'?'现实�
     // 鸭蛋另装。除了给早餐订单和面包坊的份额，还要给小屋、蛋糕坊的修缮留鸡蛋。
     if(base)Object.assign(keep,{mint:8,shell:10,tomato:16,carrot:12,maize:16,daisies:12,strawberry:8,flour:16,honey:12,egg:20,apple:12,wood:96});
     const spare=k=>Math.max(0,F.available(s,k)-(keep[k]||0));
+    // 经营路线只跑前五趟加价货，慢游仍只卖一车。按当天实际装车的原价合计复核加成。
+    let gross=0,paid=0;
     for(let i=0;i<(slow?1:U.limit);i++){
       if(s.place==='village')visit('brook');
       U.manual(s,true);
@@ -114,8 +128,10 @@ for(const style of ['专注','早晚','慢游'])test((style==='慢游'?'现实�
       const n=U.count(s);assert.equal(n,U.capacity(s)-left);assert.ok(n<=U.capacity(s));
       if(!n)break;
       const expected=U.value(s),before=s.coins;
+      gross+=Object.entries(U.list(s)).reduce((total,[k,qty])=>total+qty*F.price(s,k),0);
       assert.equal(U.sell(s,'all'),expected);
       assert.equal(s.coins-before,expected);assert.equal(U.count(s),0);
+      paid+=s.coins-before;assert.equal(paid,gross+Math.ceil(gross/10));
       rejects(()=>U.sell(s,'all'));sales++;
       assert.equal(U.trips(s),i+1);
       if(!F.ids.some(spare))break;
@@ -141,22 +157,26 @@ for(const style of ['专注','早晚','慢游'])test((style==='慢游'?'现实�
     works();
     visit('ranch');
     const eggs=R.eggCount(s),basket=s.bag.egg;
+    space(eggs);
     animalYield(()=>F.collect(s));
     assert.equal(s.bag.egg-basket,eggs);assert.equal(R.eggCount(s),0);
     const dug=R.pigCount(s);
     if(dug){
+      space(dug);
       const fungi=s.bag.mushroom+s.bag.truffle;
       animalYield(()=>F.dig(s));
       assert.equal(s.bag.mushroom+s.bag.truffle-fungi,dug);assert.equal(R.pigCount(s),0);
     }
     for(const p of ['wood','brook','meadow']){
       visit(p);
-      for(const item of L.finds(s))assert.ok(L.gather(s,item.key));
+      for(const item of L.finds(s)){space(item.n);assert.ok(L.gather(s,item.key))}
     }
+    space(2);
     assert.ok(L.dogFind(s));
     for(const k of ['hive','greenhouse'])if(s.buildings.includes(k))assert.ok(H.collect(s,k));
     if(s.day===1)assert.equal(W.move(s,'apple','in',1),1);
     for(const [i,p] of s.plots.entries())if(F.ripe(p)){
+      space(F.cropYield(s)+Number(s.full>0));
       visit(i<6?'yard':'meadow');assert.equal(F.tend(s,i),'harvest');
     }
     market();
@@ -172,11 +192,11 @@ for(const style of ['专注','早晚','慢游'])test((style==='慢游'?'现实�
     visit('garden');if(!s.garden.planted)assert.ok(G.plant(s,'山禾花园','下一年也来走走。'));
     if(G.age(s)>=3&&!s.garden.ribbon)assert.ok(G.tie(s,'sky'));
     if(G.age(s)>=G.flowerAge&&!s.garden.first)assert.ok(G.flower(s,false));
-    if(G.age(s)>=G.fruitAge)assert.ok(G.apple(s,false));
+    if(G.age(s)>=G.fruitAge){space(2);assert.ok(G.apple(s,false))}
     if(G.age(s)>=G.year&&!s.garden.opened)assert.ok(G.open(s));
     visit('wheat');
     for(let i=0;i<B.rows.length;i++){
-      if(B.stage(s,i)===3)assert.ok(B.reap(s,i));
+      if(B.stage(s,i)===3){space(B.yieldCount(s.wheat.plots[i].plant));assert.ok(B.reap(s,i))}
       if(B.canClear(s,i))assert.ok(B.clear(s,i));
       if(B.canTill(s,i))assert.ok(B.till(s,i));
       if(B.stage(s,i)===0)assert.ok(B.sow(s,i,slow?'late':'early'));
@@ -186,7 +206,7 @@ for(const style of ['专注','早晚','慢游'])test((style==='慢游'?'现实�
     visit('terrace');
     if(T.canOpen(s,s.terrace.open))assert.ok(T.unlock(s,s.terrace.open));
     for(let i=0;i<s.terrace.open;i++)for(let j=0;j<2;j++){
-      if(T.stage(s,T.plantAt(s,i,j))===3)assert.ok(T.harvest(s,i,j));
+      if(T.stage(s,T.plantAt(s,i,j))===3){space(3);assert.ok(T.harvest(s,i,j))}
       if(T.plantAt(s,i,j))continue;
       // 前两块地优先种沿路发现的稀有种子，每一种收获都会保留下一茬种子。
       const id=i<2&&j===1&&s.terrace.seeds.lotus&&stock('lotus')<6?'lotus':T.ids[i];
@@ -209,12 +229,17 @@ for(const style of ['专注','早晚','慢游'])test((style==='慢游'?'现实�
   }
   function business(){
     visit('ranch');
-    for(const id of M.stations)if(M.ready(s,id))assert.ok(M.take(s,id));
+    for(const id of M.stations)if(M.ready(s,id)){
+      const jobs=s.workshop.jobs[id].slice(0,M.ready(s,id));
+      space(jobs.flatMap(j=>Object.values(M.recipes[j.key].out)).reduce((a,n)=>a+n,0));
+      assert.ok(M.take(s,id));assert.equal(M.ready(s,id),0);
+    }
     for(const id of R.ids){
       if(!R.level(s,id)&&R.afford(s,R.upgradeCost(s,id)))assert.ok(R.upgrade(s,id));
       const qty=R.count(s,id);
       if(id!=='hen'&&id!=='pig'&&qty){
         const k=R.animals[id].product,before=stock(k);
+        space(qty);
         assert.ok(animalYield(()=>R.collectAll(s,id)));
         assert.equal(stock(k)-before,qty);assert.equal(R.count(s,id),0);
       }
@@ -223,7 +248,7 @@ for(const style of ['专注','早晚','慢游'])test((style==='慢游'?'现实�
     if(U.level(s)<3&&s.coins>80&&U.canUpgrade(s))assert.ok(U.upgrade(s));
     for(const k of ['windmill','tower','glass','inn','hall','chapel']){
       if(!R.castle(s).includes(k)&&R.afford(s,R.plans[k].cost))assert.ok(R.build(s,k,R.buildings.indexOf(k)));
-      if(R.ready(s,k))assert.ok(R.gather(s,k));
+      if(R.ready(s,k)){space(3);assert.ok(R.gather(s,k))}
     }
     for(const k of M.buildings)if(!M.built(s,k)&&M.afford(s,M.plans[k].cost))assert.ok(M.build(s,k));
     if(C.ready(s,s.charter.length))assert.ok(C.deliver(s,s.charter.length));

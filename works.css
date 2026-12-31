@@ -38,6 +38,8 @@
 .works-push .works-bill{grid-template-columns:repeat(2,minmax(0,1fr));max-width:400px;margin:8px auto}
 .works-push .works-bill>span{justify-content:center}
 .works-page .works-duty{color:#36733d;font-weight:600}
+.works-page .works-duty.paused{color:#80401e;background:#ffebbf;border-radius:9px;padding:3px 6px}
+.works-contract [data-keep]{color:#36623b;white-space:nowrap}
 .works-contracts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
 .works-contract,.works-term{
   padding:12px 8px;border:1px solid var(--wk-rim);background:#fff9e6;color:var(--wk-main);
