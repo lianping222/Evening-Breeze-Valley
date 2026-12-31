@@ -17823,7 +17823,7 @@ function checkOffline(worker,repair){
     const {port1,port2}=new MessageChannel();
     const end=ok=>{clearTimeout(fallback);port1.close();resolve(ok)};
     const fallback=setTimeout(()=>end(false),repair?120000:8000);
-    port1.onmessage=e=>end(e.data===true);
+    port1.onmessage=e=>end(e.data==='busy'?'busy':e.data===true);
     try{worker.postMessage(repair?'valley-repair':'valley-check',[port2])}
     catch{end(false)}
   });
@@ -17839,7 +17839,12 @@ async function offlineNote(note,repair=false){
     let reg=await mgr.getRegistration();
     if(reg?.scope!==new URL('./',location.href).href)reg=null;
     if(repair){
-      if(!reg)reg=await mgr.register('./sw.js');
+      if(!reg){
+        reg=await mgr.register('./sw.js');
+        mgr.ready.then(next=>{
+          if(next.scope===reg.scope)next.active?.postMessage('valley-prepare');
+        }).catch(()=>{});
+      }
       else if(!reg.installing&&!reg.waiting)await reg.update();
     }
     if(reg?.installing||reg?.active?.state==='activating'||!reg&&performance.now()<2300){
@@ -17848,7 +17853,14 @@ async function offlineNote(note,repair=false){
       return;
     }
     if(reg?.waiting)return say('next','新版已备好，关掉所有山谷页面再打开就能玩。');
-    if(reg?.active&&await checkOffline(reg.active,repair))return say('yes','离线版已备好，断网也能玩。');
+    if(reg?.active){
+      const ready=await checkOffline(reg.active,repair);
+      if(ready===true)return say('yes','离线版已备好，断网也能玩。');
+      if(ready==='busy'){
+        say('busy','正在补齐离线画面，可以继续玩。');
+        setTimeout(()=>offlineNote(note),1200);return;
+      }
+    }
   }catch{}
   say('no','离线版还没备好。'+btn('repairCache','联网重试','sub'));
 }

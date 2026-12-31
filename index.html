@@ -61,7 +61,14 @@ const Opening=window.Opening=(()=>{
     document.querySelector('.music').hidden=!ok;
     if(ok&&location.protocol.startsWith('http')&&window.isSecureContext&&'serviceWorker' in navigator){
       // 先让玩家开门。离线包的下载不占用开局请求，也不等待可选原图的 load 事件。
-      setTimeout(()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}),1500);
+      setTimeout(async()=>{
+        try{
+          const mgr=navigator.serviceWorker;
+          await mgr.register('./sw.js');
+          const reg=await mgr.ready;
+          if(reg.scope===new URL('./',location.href).href)reg.active?.postMessage('valley-prepare');
+        }catch{}
+      },1500);
     }
   }
   document.addEventListener('load',e=>{
@@ -90,7 +97,7 @@ if(location.protocol.startsWith('http')){
 }
 window.assetURL=path=>path;
 </script>
-<script defer src="valley-99491b103dfd.js"></script>
+<script defer src="valley-eab9fe87f322.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--cream:#fff8e4;--paper:#fff7e5;--tea:#38593f;--bark:#503c26;--gold:#b17a35;--muted:#7e6750;--hand:STKaiti,KaiTi,"Kaiti SC",FangSong,serif;--r:clamp(42px,6.35vmin,57px);--pad:clamp(11px,2.8vmin,30px);--left:max(var(--pad),env(safe-area-inset-left));--right:max(var(--pad),env(safe-area-inset-right));--top:max(var(--pad),env(safe-area-inset-top));--bottom:max(var(--pad),env(safe-area-inset-bottom));--lift:0 3px 0 #69462561,0 6px 16px #31240734,inset 0 1px 1px #fff9d9}
