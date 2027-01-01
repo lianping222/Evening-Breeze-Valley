@@ -97,7 +97,7 @@ if(location.protocol.startsWith('http')){
 }
 window.assetURL=path=>path;
 </script>
-<script defer src="valley-db1e93db5691.js"></script>
+<script defer src="valley-82a56bd8db5f.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--cream:#fff8e4;--paper:#fff7e5;--tea:#38593f;--bark:#503c26;--gold:#b17a35;--muted:#7e6750;--hand:STKaiti,KaiTi,"Kaiti SC",FangSong,serif;--r:clamp(42px,6.35vmin,57px);--pad:clamp(11px,2.8vmin,30px);--left:max(var(--pad),env(safe-area-inset-left));--right:max(var(--pad),env(safe-area-inset-right));--top:max(var(--pad),env(safe-area-inset-top));--bottom:max(var(--pad),env(safe-area-inset-bottom));--lift:0 3px 0 #69462561,0 6px 16px #31240734,inset 0 1px 1px #fff9d9}
@@ -245,6 +245,9 @@ h1,h2,h3,p{margin:0}h1{font:700 var(--s)/1.13 var(--hand);letter-spacing:.055em;
 @media(max-height:430px){#cropNote{padding:4px 9px}#cropNote b{font-size:13px}#cropNote small{font-size:12px}}
 .dock{border-radius:30px;box-shadow:0 3px 0 #714425ab,0 6px 20px #2a140c54,inset 0 0 0 1.5px #d5b885}
 .dock b{font:inherit}#context{background:radial-gradient(ellipse,#ffdb7ba3,#f9eac100 76%)}
+#batchCount:not(:empty){background:#37684d}
+@media(orientation:portrait){.dock button{flex:1;min-width:0;width:auto;white-space:nowrap}}
+@media(orientation:landscape) and (max-width:760px){.dock{max-width:calc(100% - 158px);gap:1px;padding-inline:4px}.dock button{min-width:0;flex-shrink:1}}
 #panel .close{z-index:2}
 #panel .close svg{width:22px}
 #panel h2{padding:0 28px;line-height:1.28}
@@ -515,6 +518,10 @@ figcaption{margin-top:6px;color:#796039;font-family:var(--hand)}
 #rodBudget.full{background:#654427ed}
 #rodBudget:disabled{opacity:.95;pointer-events:none}
 #fishing[data-phase=fight] #rodBudget{display:none}
+#fishOrder{top:calc(var(--top) + var(--h) + 53px);left:var(--left);background:#fff3cfef;color:#274e3a;box-shadow:0 2px 9px #13362940;border:1px solid #fff6d3;border-radius:18px;line-height:1.4;padding:6px 12px;font-size:14px;font-weight:700;pointer-events:none}
+@media(min-width:600px){
+  #fishOrder{top:calc(var(--top) + var(--h) + 10px);left:auto;right:var(--right)}
+}
 .pier-view{border-radius:16px;padding:14px 18px;background:linear-gradient(90deg,#173b36d9,#183c397a),var(--water) center/cover;color:#fff5d3;text-align:left}
 .pier-view b{font:700 21px/1.45 var(--hand)}
 .pier-view small,.pier-grade small,.pier-grade strong{display:block;line-height:1.7}
@@ -537,6 +544,7 @@ figcaption{margin-top:6px;color:#796039;font-family:var(--hand)}
   .pier-grade{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 #castTools{inset:auto var(--right) var(--bottom) var(--left);pointer-events:none;display:flex;align-items:flex-end;justify-content:space-between}
+#quickCast{position:absolute;bottom:calc(var(--h) + 16px);left:0;pointer-events:auto;min-height:41px;min-width:104px;padding:8px 14px;border:2px solid #fff1c4;border-radius:22px;background:linear-gradient(#356b59,#204f45);box-shadow:var(--lift);font-size:clamp(14px,2vmin,18px);color:#fff7d4;font-weight:bold;white-space:nowrap}
 #bait{height:auto;min-height:var(--h);position:relative;gap:0 7px;display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;line-height:1.12;padding:5px 14px 5px 8px}
 #bait canvas{width:calc(var(--h)*.82);grid-row:span 2}
 #bait small{font-size:11px;line-height:1.45;font-weight:500}
@@ -576,6 +584,7 @@ figcaption{margin-top:6px;color:#796039;font-family:var(--hand)}
 .catchText em{display:inline-block;transform:rotate(-5deg);font:600 12px/1.6 sans-serif;color:#b45635;border:1.5px solid;border-radius:5px;margin-left:9px;padding:2px 5px;vertical-align:middle}
 .catchText p{margin:10px 0 6px;font-size:clamp(15px,2.7vmin,20px);line-height:1.65}
 .catchText small{color:#896439}
+.catchText .fish-progress{display:block;color:#345b45;font-weight:bold;margin-top:5px}
 .fish-rest,.fish-value,.hook-award{display:block;margin-top:5px}
 .fish-value{font-size:14px;color:#555f38;margin:3px 0}
 #fishResult.rare-catch{background:radial-gradient(ellipse at 24% 45%,#fbd790,#fffbeb 64%);box-shadow:inset 0 0 0 2px #c79545,inset 0 0 0 6px #fff2d8,inset 0 0 0 7px #e4bb76,0 15px 55px #211a1052}
@@ -1197,7 +1206,9 @@ button.ranch-price{justify-content:flex-start}
 .ranch-round{display:flex;justify-content:space-between;align-items:center;border-bottom:1px dashed #bc935f80;gap:6px;padding:6px 0}
 .ranch-round .ranch-pick{border:0;background:none;box-shadow:none;flex:1;min-width:0;min-height:55px}
 .ranch-round .ranch-pick canvas{width:45px}
-.ranch-round .soft{padding:7px 10px;font-size:13px}
+.ranch-round .soft,.round-actions .primary{padding:7px 10px;font-size:13px}
+.round-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap;max-width:60%}
+.round-actions button{white-space:nowrap;min-height:40px}
 .family-care{border-radius:17px;border:1px solid #d1bb8b;padding:9px 12px 13px;margin:10px auto;background:linear-gradient(110deg,#e7eacb,#fcf3d7 80%)}
 .family-food,.ranch-memory{display:flex;align-items:center;gap:9px;text-align:left;font-size:15px}
 .family-food canvas{width:48px;flex-shrink:0}
@@ -1258,6 +1269,8 @@ button.ranch-price{justify-content:flex-start}
  .ranch-price{display:grid;grid-template-columns:32px 1fr;gap:1px 5px;padding:5px 8px;font-size:13px}
  .ranch-price canvas{grid-row:1/3;width:32px}.ranch-price small{grid-column:1/-1}
  .ranch-round .ranch-pick{padding:4px 0}.ranch-round .ranch-pick canvas{width:36px}
+ .round-actions{max-width:56%;gap:5px}
+ .round-actions .soft,.round-actions .primary{padding:7px}
  .ranch-origins{grid-template-columns:1fr}.ranch-origins .ranch-pick{padding:7px 8px}
  .ranch-origins small{font-size:12px}
  .ranch-stock{gap:4px}.ranch-stock span{padding:3px 6px;font-size:12px}.ranch-stock canvas{width:26px;height:26px}
@@ -1459,7 +1472,12 @@ button.ranch-price{justify-content:flex-start}
 #panel .shop-line button{padding:8px 14px;font-size:14px;min-height:40px}
 .shop-pile{gap:5px;flex-wrap:wrap;font-size:13px;justify-content:flex-start;margin:5px 0}
 .shop-pile span{display:flex;align-items:center;gap:4px;background:#eef1d7;color:#415435;white-space:nowrap;padding:3px 9px;border-radius:22px}
-.shop-pile span.short{background:#fae1c9;color:#944021}
+.shop-pile .shop-short{display:flex;flex-direction:column;align-items:flex-start;padding:4px 10px 5px;gap:1px;
+  border:1px solid #dbb17c;border-radius:14px;background:#fff0d6;color:#843e20;text-align:left;font:inherit}
+.shop-pile .shop-short span{padding:0;background:none;color:inherit}
+.shop-short small{color:#884728;font-weight:600}
+.shop-short:active{background:#ffdfaa}
+.shop-recipe.requested{border-color:#82995e;background:#f6f8df;box-shadow:inset 4px 0 #82995e}
 .shop-pile canvas{width:27px;height:27px}
 .shop-recipe,.shop-request{margin:8px 0;padding:8px 13px}
 .shop-recipe .shop-line,.shop-request .shop-line{border:none;padding:1px 3px 4px}
@@ -3063,7 +3081,7 @@ button.ranch-price{justify-content:flex-start}
 <body>
 <main id="game">
 <section id="title" aria-label="晚风谷">
- <span class="edition">去看海吧　·　1.6.1</span><div class="cover"></div><div class="flecks"></div>
+ <span class="edition">去看海吧　·　1.6.2</span><div class="cover"></div><div class="flecks"></div>
  <div class="intro">
   <svg class="crest" viewBox="0 0 250 58" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
   <path d="M4 42Q44 49 84 40Q117 29 149 44Q187 57 245 39M114 50Q153 26 197 39M54 45L73 38Q94 28 114 34"/>
@@ -3093,6 +3111,7 @@ button.ranch-price{justify-content:flex-start}
     <button data-act="map"><canvas data-item="atlas"></canvas>地图</button>
     <button data-act="bag"><canvas data-item="creel"></canvas>背篓<span id="count"></span></button>
     <button data-act="context" id="context"><canvas data-item="pan"></canvas><b>做饭</b></button>
+    <button data-act="quickWorkshop" id="quickWorkshop"><canvas data-item="windmill"></canvas><b>工坊</b><span id="batchCount"></span></button>
     <button data-act="friends"><i data-i="paw"></i>伙伴</button>
     <button data-act="journal"><canvas data-item="journal"></canvas>手记<span id="mailCount"></span></button>
   </div>
