@@ -46,7 +46,7 @@
     if(resident(a))return '常住 · '+(!adult?'还差 '+days+' 天长大':a.kind==='hen'?'鸡蛋一起捡':'和猪群一起找菌子');
     if(!adult)return '还差 '+days+' 天长大';
     const n=R.available(s,a);
-    return n?productName(a.kind)+' × '+n:'再过 '+days+' 天可收';
+    return n?productName(a.kind)+' × '+n:'再过 '+days+' 天可收'+(a.meal?.extra?' · 加餐 +1':'');
   };
   function create(ui,state){
     const {$,btn,html,item,controls,show,close,flash,sync,travel,view}=ui;
@@ -133,18 +133,36 @@
         pick('castle','','hall',html(s.ranch.name),'我的城堡 · 已建 '+built(s)+' / 6 座'+(R.complete(s)?' · 可以开宴会':''),'ranch-estate')+
         controls(ranchLink(),shop(),workshopLink(),btn('terrace','开垦梯田'),btn('close','看看牧场','sub')));
     }
+    function adultMeal(s,a,quick){
+      const n=R.available(s,a),extra=a.meal?.extra||0;
+      const food=R.animals[a.kind].food,have=R.amount(s,food),grain=R.acceptsGrain(a.kind);
+      if(!R.canTreat(s,a)){
+        const text=extra?(n?'已含加餐 '+extra+' 份':'下轮多 1 份'):'今天已加餐';
+        return quick?'<span class="round-tag">'+text+'</span>':p(text+'。');
+      }
+      const act=quick?'roundTreat':'ranchTreat';
+      const snack=btn(act,'喂'+label(food)+(quick?'':' · 有 '+have+' 份'),'soft',a.id,!have);
+      const feed=grain?btn(act+'Grain','喂饲料'+(quick?'':' · 有 '+s.granary.stock+' 份'),'soft',a.id,!s.granary.stock):'';
+      if(quick)return snack+feed;
+      return p((n?'这轮':'下轮')+'加餐多 1 份'+productName(a.kind)+'，不喂也有收成。')+
+        controls(snack,feed)+(!have&&(!grain||!s.granary.stock)?controls(
+          s.kept[food]?btn('bag','看看预留的菜','sub'):btn('travel','回小院种菜','sub','yard'),
+          grain?btn('mill','去磨饲料','sub'):''):'');
+    }
     function ranchRound(){
       if(state().place!=='ranch')return at(ranchRound);
       const s=state(),gifts=R.castle(s).filter(k=>k&&R.ready(s,k)).length;
       const ready=R.ids.reduce((a,k)=>a+unclaimed(s,k),0);
       const young=s.ranch.animals.filter(a=>!grown(s,a)&&a.fed!==s.day).length;
+      const adults=s.ranch.animals.filter(a=>R.canTreat(s,a)).length;
       const cards=R.ids.map(k=>{
         const family=R.family(s,k);if(!family.length)return '';
         const list=family.map(a=>{
           const adult=grown(s,a),snack=R.animals[k].food,have=R.amount(s,snack);
           const canGrain=R.acceptsGrain(k)&&s.granary.stock,n=R.available(s,a);
           const action=resident(a)||adult&&shared(k)?'<span class="round-tag">'+(resident(a)?'常住':'一起收')+'</span>':
-            adult?btn('roundCare',n?'收下 '+n+' 份':'再等等','soft',a.id,!n):
+            adult?'<div class="round-actions">'+adultMeal(s,a,true)+
+              (n?btn('roundCollect','收下 '+n+' 份','primary',a.id):'')+'</div>':
             a.fed===s.day?btn('roundCare','吃饱了','soft',a.id,true):have?btn('roundCare','喂 1 份'+label(snack),'soft',a.id):
             canGrain?btn('roundGrain','喂 1 份饲料','soft',a.id):btn('travel','去种'+label(snack),'soft','yard');
           return '<div class="ranch-round">'+pick('herd',a.id,heroPic(a,adult),html(a.name),caption(s,a))+action+'</div>';
@@ -153,8 +171,8 @@
       }).join('');
       const skips=total(s)>8?'<div class="round-skips">'+R.ids.filter(k=>R.family(s,k).length)
         .map(k=>btn('roundJump',R.animals[k].name,'sub',k)).join('')+'</div>':'';
-      page('ranchRound','巡牧',p('有 '+ready+' 份收成，'+young+' 只幼崽还可以加餐。')+
-        familyCare(s,'hen',true)+familyCare(s,'pig',true)+hint('点名字看成长。小鸡、小鸭和小猪仔也能吃混合饲料。')+
+      page('ranchRound','巡牧',p('有 '+ready+' 份收成。还能加餐的有 '+young+' 只幼崽、'+adults+' 只成年伙伴。')+
+        familyCare(s,'hen',true)+familyCare(s,'pig',true)+hint('幼崽加餐早一天长大。成年牛、羊、白鸭和羊驼每轮加餐一次，多收 1 份。点名字看详情。')+
         (gifts?controls(btn('castleCollect','城堡还有 '+gifts+' 份礼物','primary')):'')+skips+cards+controls(back(),btn('close','去走走','sub')));
     }
     function roundJump(k){
@@ -163,11 +181,14 @@
     }
     function roundCare(id,food){
       const s=state(),b=R.find(s,+id);if(!b)return;
-      const adult=grown(s,b);if(resident(b)||adult&&shared(b.kind))return pen(b.kind);
-      const result=adult?R.collect(s,b.id):R.feed(s,b.id,food);
-      if(!result)return adult&&R.available(s,b)?noSpace():failure();
-      const msg=adult?amount(result)+'已入库。':b.name+(R.grown(s,b)?'长大了！':'吃饱了。');
-      done(adult?'harvest':sounds[b.kind],ranchRound,msg);
+      if(!R.feed(s,b.id,food)){ranchRound();return failure()}
+      done(sounds[b.kind],ranchRound,b.name+(R.grown(s,b)?'长大了！':'吃饱了。'));
+    }
+    function treat(id,food,quick){
+      const s=state(),b=R.find(s,+id);if(!b)return;
+      const next=quick?ranchRound:()=>herd(id);
+      if(!R.treat(s,b.id,food)){next();return failure()}
+      done(sounds[b.kind],next,b.name+'吃饱了，'+(R.available(s,b)?'这轮':'下轮')+'多 1 份'+productName(b.kind)+'。');
     }
     function pen(k){
       if(!R.ids.includes(k))return;
@@ -181,13 +202,14 @@
       }).join('');
       const desc=(permanent?'常住 '+permanent+' 只。'+(level?'另有 '+R.capacity(s,k)+' 个领养位。':'加盖新窝就能领养。'):'')+
         babies[k]+'长大要 '+a.days+' 天，喜欢吃'+label(a.food)+'。';
-      const summary=cover(house(k),floorName(s,k)+' · '+family.length+' / '+cap+' 只',desc,tally(family.length,cap));
+      const summary='<div data-pen-kind="'+k+'">'+cover(house(k),floorName(s,k)+' · '+family.length+' / '+cap+' 只',desc,tally(family.length,cap))+'</div>';
       const add=vacant?btn('ranchAdopt','接'+babies[k]+(price?' · '+price+' 金币':' · 免费'),'primary',k):'';
       const expand=!level&&k==='hen'?'免费加盖 · 再住 2 只':'扩到 '+(cap+2)+' 只';
       page('pen',a.house,summary+familyCare(s,k)+controls(add,R.upgradeCost(s,k)?btn('ranchUpgrade',expand,vacant?'soft':'primary',k):'',
         ready&&!shared(k)?btn('ranchCollectAll','收下 '+ready+' 份','primary',k):'')+
         (list?grid(list):p('干草晒得松松软软，等第一只'+babies[k]+'来睡。'))+
-        hint('领养的幼崽长大后，'+period(a.period)+'产出'+yieldText(k)+'，最多存三轮。'+source(k))+
+        hint('领养的幼崽长大后，'+period(a.period)+'产出'+yieldText(k)+'，最多存三轮。'+
+          (shared(k)?'':'每轮加餐一次，能多收 1 份。')+source(k))+
         controls(back(),btn('warehouse','仓库'),castleLink(),btn('close','去看看它们','sub')));
     }
     function ranchUpgrade(k){
@@ -232,10 +254,11 @@
       const first=b.first?'第一次收获 · 第 '+b.first+' 天':b.last?'上一次收获 · 第 '+b.last+' 天':
         fixed?'第一次收获 · 常住伙伴一起收取，不单记日子。':'第一次收获 · 等你亲手来收';
       const profile=cover(heroPic(b,adult),about,desc,!adult&&!fixed?tally(Math.max(0,a.days-d),a.days):'')+
-        '<div class="ranch-memory">'+item('journal')+first+'</div>';
+        '<div class="ranch-memory" data-herd-id="'+b.id+'">'+item('journal')+first+'</div>';
       const grain=R.acceptsGrain(k);
       const next=fixed?hint('它会一直住在这里，可以给它改个小名。')+familyCare(s,k):
         adult?(n&&k!=='pig'?stock({[a.product]:n}):'')+hint('长大后'+period(a.period)+'收一份，最多攒三轮。'+source(k))+
+          (shared(k)?'':adultMeal(s,b,false))+
         controls(shared(k)?pickUp(s,k):n?btn('ranchCollect','收下 '+n+' 份','primary',id):'',btn('ranchOffer','看看谁想接它','soft',id)):
         p((grain?label(a.food)+'和混合饲料任选一种。':'')+'每天加餐一次，能早一天长大。不喂也会好好长大。')+
         controls(btn('ranchFeed',fed?'今天吃过了':'喂一份'+label(a.food)+' · 有 '+food+' 份','primary',id,fed||!food),
@@ -259,11 +282,11 @@
       const s=state(),b=R.find(s,+id);if(!b||resident(b)||!R.feed(s,b.id,food))return failure();
       done(sounds[b.kind],()=>herd(b.id),b.name+(R.grown(s,b)?'长大了！':'吃饱了，能早一天长大。'));
     }
-    function ranchCollect(id){
+    function ranchCollect(id,quick=false){
       const b=R.find(state(),+id);if(!b)return;
       if(resident(b)||shared(b.kind))return pen(b.kind);
       const reward=R.collect(state(),+id);if(!reward)return R.available(state(),b)?noSpace():failure();
-      done('harvest',()=>herd(id),amount(reward)+'已入库。');
+      done('harvest',quick?ranchRound:()=>herd(id),amount(reward)+'已入库。');
     }
     function ranchCollectAll(k){
       if(shared(k))return pen(k);
@@ -275,6 +298,7 @@
       const [place,desc]=home[b.kind],a=R.animals[b.kind],name=html(b.name);
       page('ranchOffer','给它找个新家',cover(b.kind,place,desc)+p('邻居愿意用这些东西，换你把'+name+'托付给他们。')+
         stock(a.gift)+p('<strong>确认后，'+name+'会永久离开牧场，空出一个位置。</strong>')+
+        (b.meal?.extra?p('还没领的加餐收成也会随它离开。'):'')+
         (R.available(s,b)?controls(shared(b.kind)?pickUp(s,b.kind):btn('ranchCollect','先收下攒好的'+productName(b.kind),'soft',b.id)):'')+
         controls(btn('herd','留下来陪我','primary',b.id),btn('ranchRelease','确认送去新家','soft',b.id)));
     }
@@ -399,6 +423,8 @@
       flash('欢迎来'+s.ranch.name+'做客。'+s.dog+'已经跑去迎接大家了。',3400);
     }
     return {ranch,pen,herd,ranchRound,roundJump,roundCare,roundGrain:id=>roundCare(id,'grain'),ranchGrain:id=>ranchFeed(id,'grain'),
+      roundCollect:id=>ranchCollect(id,true),roundTreat:id=>treat(id,undefined,true),roundTreatGrain:id=>treat(id,'grain',true),
+      ranchTreat:id=>treat(id),ranchTreatGrain:id=>treat(id,'grain'),
       ranchStock,ranchUpgrade,ranchBuild,ranchAdopt,ranchBring,ranchRename,ranchNamed,
       ranchFeed,ranchCollect,ranchCollectAll,ranchOffer,ranchRelease,castle,castleEmpty,castlePlan,castleChoose,
       castleSet,castleGather,castleCollect,castleName,castleNamed,castleFlag,castleHoist,castleParty};

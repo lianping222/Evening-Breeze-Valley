@@ -7,6 +7,77 @@ function fresh(){
   s.coins=1200;s.ranch.stock.brick=120;return s;
 }
 const reload=s=>Farm.validate(JSON.parse(JSON.stringify(s)));
+
+function fishOrder(day,minute,i=1){
+  const s=Farm.create('girl','小满','六一');
+  Farm.advance(s,(day-1)*1440);s.minute=minute;
+  const q=Requests.order(s,i),order={day,i,id:q.id,misses:0};
+  const a=Requests.trip(s,order);
+  const cast=(seq=[],spot=a.spot,bait=a.bait,depth=a.depth)=>
+    new Angling.Cast(s,spot,bait,780,805-depth*470,()=>seq.shift()??.5,order);
+  return {s,q,a,order,cast};
+}
+test('八天十六种鱼都有推荐落点，没遇见的第八竿有鱼讯，上岸后须自己交单',()=>{
+  const times=[390,1320,390,1320,1020,1320,390,1320];
+  for(let day=1;day<=8;day++)for(let i=0;i<2;i++){
+    const {s,q,a,order,cast}=fishOrder(day,times[day-1],i);
+    assert.equal(a.reason,'');assert.equal(a.have,false);assert.equal(a.id,q.id);
+    assert.ok(Angling.weights(s,a.spot,a.bait,a.depth)[Farm.fish.indexOf(a.id)]>0);
+    order.misses=7;
+    const c=cast();assert.equal(c.catch.id,q.id);assert.equal(order.misses,0);
+    assert.ok(!Requests.available(s,q));assert.ok(c.quick());assert.ok(c.finish(s));
+    if(q.watch)assert.ok(c.release(s));
+    assert.ok(Requests.trip(s,order).have);assert.equal(s.requests.last[i],0);
+    assert.equal(s.bait,'worm');assert.ok(Requests.deliver(s,i,q.id,day));
+    assert.ok(!Requests.trip(s,order));assert.ok(!Requests.deliver(s,i,q.id,day));
+    assert.equal(reload(s).requests.counts[i],1);
+  }
+});
+test('金背鲟按单补到每竿 18%，正确钓位、鱼饵、水层和时段才累计，交过或隔天不生效',()=>{
+  const {s,a,order,cast}=fishOrder(8,1320);
+  assert.equal(a.id,'sturgeon');
+  const w=Angling.weights(s,a.spot,a.bait,a.depth);
+  const base=(1-.10-.045-.032-.082)*w[Farm.fish.indexOf(a.id)]/w.reduce((n,v)=>n+v,0);
+  const p=(.18-base)/(1-base);
+  assert.equal(cast([p-.0001,0]).catch.id,'sturgeon');
+  assert.equal(cast([p+.0001,0]).catch,null);assert.equal(order.misses,1);
+  for(let i=0;i<6;i++)assert.equal(cast([.8,0]).catch,null);
+  assert.equal(order.misses,7);
+  assert.equal(cast([0],'dock').catch,null);
+  assert.equal(cast([0],'bridge','corn').catch,null);
+  assert.equal(cast([0],'bridge','lure',.5).catch,null);
+  assert.equal(cast([0],'bridge','lure',.64).catch,null);
+  s.minute=720;assert.equal(cast([0]).catch,null);assert.equal(order.misses,7);
+  s.minute=1320;
+  const c=cast([0]);assert.equal(c.catch.id,a.id);assert.equal(order.misses,0);
+  c.quick();c.finish(s);assert.ok(c.release(s));order.misses=7;
+  assert.equal(cast([0]).catch,null);assert.ok(Requests.deliver(s,1,a.id,8));
+  assert.equal(cast([0]).catch,null);
+  Farm.advance(s,8*1440);assert.equal(cast([0]).catch,null);
+  assert.equal(order.misses,7);
+});
+test('推荐钓位让开用光的带鱼名额，满仓不误导交货，观察单照常记录',()=>{
+  const {s,a,order}=fishOrder(1,390,0);
+  assert.equal(a.spot,'dock');s.rodDay.dock=5;
+  assert.notEqual(Requests.trip(s,order).spot,'dock');
+  s.rodDay.bridge=5;s.rodDay.pool=5;assert.match(Requests.trip(s,order).reason,/名额/);
+  s.rodDay.dock=0;s.warehouse.stock.tomato=60;assert.match(Requests.trip(s,order).reason,/仓库/);
+  const next=fishOrder(7,390);next.s.warehouse.stock.tomato=60;next.order.misses=7;
+  const c=next.cast();assert.equal(c.catch.id,'koi');c.quick();c.finish(next.s);
+  assert.equal(c.reason,'basket');assert.ok(Requests.available(next.s,next.q));
+});
+test('缺鱼的预留和保管各自能找到入口，按单进水边不扣库存，蛋糕有对应配方',()=>{
+  const {s}=fishOrder(1,390,0);s.bag.carp=1;s.kept.carp=1;s.warehouse.stock.carp=2;
+  let body='',route;
+  const ui={show:(key,title,content)=>body=content,btn:(key,label,style,id)=>key+'='+id+':'+label,
+    item:()=>'',controls:(...list)=>list.join(' '),beginFishing:(spot,order)=>route={spot,order}};
+  const book=Requests.book(ui,()=>s),before=JSON.stringify(s);
+  book.orderPreview(0);assert.match(body,/预留 1 份/);assert.match(body,/保管区有 2 份/);
+  assert.match(body,/warehousePick=fish:carp/);assert.match(body,/按鱼单去钓/);
+  book.fishDaily('1-0-carp');assert.equal(route.spot,'dock');assert.equal(JSON.stringify(s),before);
+  route.order.misses=6;book.fishDaily('1-0-carp');assert.equal(route.order.misses,6);
+  book.orderPreview(2);assert.match(body,/shopRecipe=shortcake/);assert.match(body,/shopfront=patisserie/);
+});
 test('花冠蛋糕坊五种蛋糕，排队、收取、存入和给邻居送货各自只扣一次',()=>{
   let s=fresh(),w=Workshop;
   assert.ok(!w.start(s,'shortcake'));assert.ok(w.build(s,'patisserie'));

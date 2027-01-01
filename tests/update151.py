@@ -1,16 +1,18 @@
-"""同源升级，检查缺图重试、1.5 旧档迁移和 1.6.0 的 .7 存档原地续玩。"""
+"""同源升级，检查缺图重试、1.5 旧档迁移和 1.6 的 .7 存档原地续玩。"""
 import argparse
+import contextlib
 import hashlib
 from io import BytesIO
 import json
 from pathlib import Path
 import subprocess
 import tarfile
+from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
 from zipfile import ZipFile
 from time import monotonic
 
-from browser import ROOT, Game, serve
+from browser import QA, ROOT, Game, serve, sync_playwright
 from offline import browser, game_server, wait_cache
 import package_game
 
@@ -20,6 +22,7 @@ BASES={
     "1.5.1":("72d5d7f54f5a9cc0f75d209b444a89d18e15c459","1.5.1","151c"),
     "1.6.0":("cb51a686e01da309467fbf61f7df6b15451d4cf4","1.6.0","160a"),
     "1.6.0-160b":("6a432759a35a46fbca9217bdd49b4710eb728b8f","1.6.0","160b"),
+    "1.6.1":("b43f419af672321fcefe4a785a71e833c11cbc32","1.6.1","161a"),
 }
 OLD="evening-breeze.valley.save.6"
 SAVE="evening-breeze.valley.save.7"
@@ -202,11 +205,26 @@ def check_direct(ctx,url,engine,edition,raw):
     direct.p.close()
 
 
-def run(engine,source="1.5.0",drop=False,immediate=False):
+@contextlib.contextmanager
+def disk_browser(engine):
+    """独立临时目录模拟落盘缓存，保留原来的临时上下文用例作对照。"""
+    with TemporaryDirectory(dir=QA,prefix="upgrade-") as path,sync_playwright() as pw:
+        app=pw.chromium if engine=="edge" else getattr(pw,engine)
+        opts={"channel":"msedge"} if engine=="edge" else {}
+        ctx=app.launch_persistent_context(path,headless=True,is_mobile=True,has_touch=True,
+                                          viewport={"width":844,"height":390},**opts)
+        try:
+            for page in ctx.pages:page.close()
+            yield ctx
+        finally:
+            ctx.close()
+
+
+def run(engine,source="1.5.0",drop=False,immediate=False,persistent=False):
     if drop and source=="1.5.0":
         source="1.5.1"
     commit,edition,cache=BASES[source]
-    shared=edition=="1.6.0"
+    shared=edition in ("1.6.0","1.6.1")
     check=check_16 if shared else check_state
     target=package_game.VERSION
     prefix="/s/demo/" if drop else "/Evening-Breeze-Valley/"
@@ -254,12 +272,13 @@ def run(engine,source="1.5.0",drop=False,immediate=False):
             self.end_headers()
             self.wfile.write(data)
 
-    with game_server(Site) as host,browser(engine) as ctx:
+    launch=disk_browser if persistent else browser
+    with game_server(Site) as host,launch(engine) as ctx:
         url=host+prefix[1:]
         g=Game(ctx,url,engine,844,True)
         p=g.p
         wait_cache(p)
-        if source=="1.6.0-160b":
+        if source in ("1.6.0-160b","1.6.1"):
             # 首装先接管入口，画面全部到齐再模拟下一次升级。
             end=monotonic()+65
             while p.evaluate("""async()=>{
@@ -368,7 +387,10 @@ if __name__=="__main__":
                           help="从 1.6.0 升级，验证共用 .7 存档。可与 --drop 同用")
     versions.add_argument("--from-160b",dest="source",action="store_const",const="1.6.0-160b",
                           help="从已发布的 1.6.0 缓存修复版升级，验证共用 .7 存档")
+    versions.add_argument("--from-1.6.1",dest="source",action="store_const",const="1.6.1",
+                          help="从 1.6.1 升级，验证两个线上入口共用的 .7 格式")
     parser.add_argument("--drop",action="store_true",help="仅在回环地址用本机两份花生壳 ZIP 测试升级")
     parser.add_argument("--immediate",action="store_true",help="激活后直接断网重开，再核对完整缓存")
+    parser.add_argument("--persistent",action="store_true",help="使用空白的临时浏览器目录，退出后清理")
     args=parser.parse_args()
-    run(args.engine,args.source,args.drop,args.immediate)
+    run(args.engine,args.source,args.drop,args.immediate,args.persistent)

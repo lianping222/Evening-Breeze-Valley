@@ -7,6 +7,29 @@ const {Farm:F,Angling:A}=window;
 const make=()=>F.create('girl','桃子','麦芽');
 const reload=s=>F.validate(JSON.parse(JSON.stringify(s)));
 
+test('三个钓位快钓只收这一竿，鱼、空钩、杂物和满额放流都走原结算',()=>{
+  for(const spot of Object.keys(A.spots)){
+    const s=make(),manual=make();
+    const start=(state,roll=.8)=>{const input=[roll,.5,.93,.65,.45];return new A.Cast(state,spot,'fly',821,499,()=>input.shift()??.5)};
+    const m=start(manual),c=start(s);
+    assert.deepEqual(c.catch,m.catch);assert.equal(c.depth,m.depth);
+    c.update(.58);assert.ok(c.quick());assert.equal(c.phase,'land');assert.ok(!c.quick());
+    assert.equal(s.casts,1);assert.equal(s.fishCount,0);
+    assert.ok(c.finish(s));assert.ok(!c.finish(s));assert.equal(s.rodDay[spot],1);
+    m.update(m.wait+.87);assert.ok(m.strike());land(manual,m);
+    assert.deepEqual(s,manual);
+    assert.ok(c.release(s));assert.ok(!c.release(s));assert.equal(s.rodDay[spot],0);
+    const blank=start(s,.04);assert.ok(blank.quick());assert.equal(blank.reason,'stolen');assert.ok(blank.finish(s));
+    const odd=start(s,.15);assert.ok(odd.quick());assert.ok(odd.catch.odd);assert.ok(odd.finish(s));
+    assert.equal(s.fishCount,1);assert.equal(s.rodDay[spot],0);
+    for(let i=0;i<6;i++){
+      const next=start(s);next.quick();assert.ok(next.finish(s));
+      assert.equal(next.reason,i===5?'limit':'');
+    }
+    assert.equal(s.casts,9);assert.equal(reload(s).released,2);assert.equal(A.left(s,spot),0);
+  }
+});
+
 function hook(s,spot,bait,y,id){
   const weights=A.weights(s,spot,bait,(805-y)/470);
   const index=F.fish.indexOf(id),sum=nums=>nums.reduce((a,b)=>a+b,0);

@@ -142,6 +142,53 @@ test('每餐用两份的伙伴，照料按钮标出实际用量，切换日期�
   assert.equal(s.bag.trout,3);assert.equal(s.kept.trout,2);reload(s);
 });
 
+test('按每次午夜实际吃到的餐数记伙伴收获，满仓保留产物，离线与逐日账页一致',()=>{
+  const start=family(),day=start.day;
+  const n=Warehouse.free(start);start.bag.apple=n;
+  assert.equal(Warehouse.move(start,'apple','in',n),n);
+  start.coins=1000;Ledger.start(start);
+  const meals=[1,2,3,4,5,7];
+  R.ids.forEach((k,i)=>assert.ok(R.feed(start,k,meals[i],true)));
+  start.stamp=1700000000000;
+  for(const count of [1,7,9,15,20,365]){
+    const s=reload(start),split=clone(start);
+    F.away(s,start.stamp+count*F.dayMs);
+    for(let i=1;i<=count;i++)F.away(split,start.stamp+i*F.dayMs);
+    assert.deepEqual(s.ledger,split.ledger);assert.deepEqual(s.rare,split.rare);
+    assert.equal(s.ledger.pages.length,Math.min(count+1,14));
+    for(const page of s.ledger.pages){
+      const elapsed=page.day-day,expected={};
+      R.ids.forEach((k,i)=>{
+        if(elapsed>0&&elapsed<=meals[i])expected[R.animals[k].key]=1;
+      });
+      assert.deepEqual(page.gathered,expected);
+    }
+    R.ids.forEach((k,i)=>assert.equal(s.rare[k].stock-start.rare[k].stock,Math.min(count,meals[i])));
+    assert.deepEqual(s.warehouse,start.warehouse);
+    const entries=clone(s.ledger.pages[0].gathered);
+    assert.ok(R.sell(s,'rabbit'));assert.deepEqual(s.ledger.pages[0].gathered,entries);
+    reload(s);
+  }
+});
+
+test('保管区的粮和产物单独显示，取出才可用，转存和取出不重复记收获',()=>{
+  const s=readyFarm();assert.ok(R.adopt(s,'rabbit'));
+  s.bag.carrot=2;assert.ok(R.feed(s,'rabbit',1));F.advance(s,1440);
+  assert.equal(Warehouse.move(s,'carrot','in',1),1);
+  assert.equal(Warehouse.move(s,'fluff','in',1),1);
+  let body='';
+  const book=R.actions({show:(id,title,page)=>body=page,html:t=>t,btn:(id,t,cls,arg)=>t+'-'+arg,controls:(...a)=>a.join('')},()=>s);
+  book.rare('land');assert.match(body,/保管区另有 1 份/);
+  book.rareCare('rabbit');assert.match(body,/保管区另有胡萝卜 1 份/);assert.match(body,/去仓库取粮-bag/);
+  assert.match(body,/保管区另有 1 份/);assert.doesNotMatch(body,/全卖/);
+  assert.ok(!R.feed(s,'rabbit',1));assert.equal(R.sell(s,'rabbit'),0);
+  assert.equal(Warehouse.move(s,'carrot','out',1),1);
+  assert.equal(Warehouse.move(s,'fluff','out',1),1);
+  book.rareCare('rabbit');assert.doesNotMatch(body,/保管区另有/);
+  assert.ok(R.feed(s,'rabbit',1));assert.ok(R.sell(s,'rabbit'));
+  assert.deepEqual(s.ledger.pages[0].gathered,{fluff:1});reload(s);
+});
+
 test('预留的菜和鱼不进食槽。多份日粮整批扣除，手写货单同步减少，旧档保留原预留',()=>{
   const old=readyFarm();old.bag.carrot=8;assert.ok(F.reserve(old,'carrot',5));
   old.v=5;for(const k of ['rare','tide','sailing','coast','hunting'])delete old[k];

@@ -75,6 +75,12 @@ python -B tests/update151.py webkit --drop
 python -B tests/update151.py webkit --drop --from-1.6.0
 python -B tests/update151.py webkit --drop --from-160b
 python -B tests/update151.py edge --from-160b
+python -B tests/update151.py webkit --from-1.6.1 --persistent
+python -B tests/update151.py webkit --drop --from-1.6.1 --persistent
+python -B tests/fish_orders.py webkit 1024 768
+python -B tests/order_paths.py edge 320 568
+python -B tests/ranch_meals.py webkit 1024 768
+python -B tests/pasture_days.py webkit 390 844
 python -B tests/companions.py edge
 python -B tests/coast.py edge 1366 768 file
 python -B tests/coast.py webkit 390 844
@@ -127,7 +133,7 @@ python -B tests/preview.py all --estate
 
 这些测试覆盖桌面浏览器和手机视口模拟。iPhone 实机仍需单独检查 Safari 地址栏和安全区、键盘、双指缩放、按住收线、锁屏回来后的声音、导出到「文件」和从「文件」读入。真实 Wi-Fi 和公开页面也需分别验收。
 
-本版见[1.6.1 工坊与日常核对](1.6.1-工坊与日常核对.md)。此前记录见[1.6.0 本地试玩核对](1.6.0-本地试玩核对.md)、[1.5.2 日常操作核对](1.5.2-日常操作核对.md)、[1.5.1 首屏优化](1.5.1-首屏优化.md)、[《去看海吧》](1.5.0-本地试玩核对.md)、[《风车与炉火》](1.4.0-本地试玩核对.md)、[《湖上有星光》](1.3.0-本地试玩核对.md)、[《等一树花开》](1.2.0-本地试玩核对.md)和[《溪桥来信》](1.1.0-本地试玩核对.md)。
+本版见[1.6.2 鱼单与牧场核对](1.6.2-鱼单与牧场核对.md)。此前记录见[1.6.1 工坊与日常核对](1.6.1-工坊与日常核对.md)、[1.6.0 本地试玩核对](1.6.0-本地试玩核对.md)、[1.5.2 日常操作核对](1.5.2-日常操作核对.md)、[1.5.1 首屏优化](1.5.1-首屏优化.md)、[《去看海吧》](1.5.0-本地试玩核对.md)、[《风车与炉火》](1.4.0-本地试玩核对.md)、[《湖上有星光》](1.3.0-本地试玩核对.md)、[《等一树花开》](1.2.0-本地试玩核对.md)和[《溪桥来信》](1.1.0-本地试玩核对.md)。
 
 ## 更新和交付
 

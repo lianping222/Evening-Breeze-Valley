@@ -39,7 +39,9 @@ button.ranch-price{justify-content:flex-start}
 .ranch-round{display:flex;justify-content:space-between;align-items:center;border-bottom:1px dashed #bc935f80;gap:6px;padding:6px 0}
 .ranch-round .ranch-pick{border:0;background:none;box-shadow:none;flex:1;min-width:0;min-height:55px}
 .ranch-round .ranch-pick canvas{width:45px}
-.ranch-round .soft{padding:7px 10px;font-size:13px}
+.ranch-round .soft,.round-actions .primary{padding:7px 10px;font-size:13px}
+.round-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap;max-width:60%}
+.round-actions button{white-space:nowrap;min-height:40px}
 .family-care{border-radius:17px;border:1px solid #d1bb8b;padding:9px 12px 13px;margin:10px auto;background:linear-gradient(110deg,#e7eacb,#fcf3d7 80%)}
 .family-food,.ranch-memory{display:flex;align-items:center;gap:9px;text-align:left;font-size:15px}
 .family-food canvas{width:48px;flex-shrink:0}
@@ -100,6 +102,8 @@ button.ranch-price{justify-content:flex-start}
  .ranch-price{display:grid;grid-template-columns:32px 1fr;gap:1px 5px;padding:5px 8px;font-size:13px}
  .ranch-price canvas{grid-row:1/3;width:32px}.ranch-price small{grid-column:1/-1}
  .ranch-round .ranch-pick{padding:4px 0}.ranch-round .ranch-pick canvas{width:36px}
+ .round-actions{max-width:56%;gap:5px}
+ .round-actions .soft,.round-actions .primary{padding:7px}
  .ranch-origins{grid-template-columns:1fr}.ranch-origins .ranch-pick{padding:7px 8px}
  .ranch-origins small{font-size:12px}
  .ranch-stock{gap:4px}.ranch-stock span{padding:3px 6px;font-size:12px}.ranch-stock canvas{width:26px;height:26px}

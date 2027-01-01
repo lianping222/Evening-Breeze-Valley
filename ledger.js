@@ -47,11 +47,16 @@
     for(const k of keys)a.local[k]=Math.min(a.local[k],(k==='wood'?s.bag.wood:s.ranch.stock[k])+(s.warehouse.stock[k]||0));
     return p;
   }
-  function turnDay(s,n){
+  function turnDay(s,n,harvests=[]){
     const current=observe(s);
     if(!current)return;
     const a=s.ledger;
-    for(let i=Math.max(1,n-13);i<=n;i++)a.pages.unshift(fresh(s.day+i,s.coins));
+    for(let i=Math.max(1,n-13);i<=n;i++){
+      const page=fresh(s.day+i,s.coins);
+      // 离线期间每个午夜都有自己的收获，只写进对应日期的账页。
+      if(harvests[i-1])page.gathered=harvests[i-1];
+      a.pages.unshift(page);
+    }
     a.pages.length=Math.min(14,a.pages.length);
   }
   function order(s){

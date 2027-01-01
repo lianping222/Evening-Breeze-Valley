@@ -416,14 +416,14 @@
   function rollDay(s,n=1){
     // 雏鸡在第三个清晨长大，次日开始下蛋。关掉页面很久也无需逐日循环。
     morningMeals(s,n);
-    window.Rare?.morning(s,n);
+    const rareHarvests=window.Rare?.morning(s,n);
     s.eggs+=s.hens*n;
     for(const days of s.chicks)if(days<=n){
       s.hens++;s.eggs+=n-days;
     }
     s.eggs=Math.min(s.eggs,100000000);
     s.chicks=s.chicks.map(d=>d-n).filter(d=>d>0);
-    window.Ledger?.turnDay(s,n);
+    window.Ledger?.turnDay(s,n,rareHarvests);
     s.day+=n;s.weather=forecast(s.day);window.Haul?.morning(s);
     s.yesterday=n===1?s.menu.slice(-8):[];s.menu=[];
     s.mood=Math.round(60+(s.mood-60)*.56**n);

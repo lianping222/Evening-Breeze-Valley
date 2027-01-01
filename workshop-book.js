@@ -14,7 +14,7 @@
   const opportunities=(s,who)=>list(who).filter(k=>W.possible(s,k)).length;
   const delivered=(s,who)=>list(who).reduce((n,k)=>n+s.workshop.delivered[k],0);
   const description={vera:'面包铺的预订',otto:'木匠的清单',neighbor:'隔壁的新点子',angler:'船上的补给'};
-  function create(ui,state){
+  function create(ui,state,actions){
     const {btn,item,controls,show,flash,sync,travel}=ui;
     const page=(id,title,body)=>show(id,title,body,'wide-page workshop-page');
     const here=act=>state().place==='ranch'?act():travel('ranch',act);
@@ -30,10 +30,72 @@
     const flow=(sound,act,note)=>{
       window.Scene?.stop();sync();Nature.play(sound);act();if(note)flash(note,2400);
     };
-    const need=(s,cost)=>'<div class="shop-pile">'+Object.entries(cost).map(([k,n])=>{
-      const number=W.amount(s,k),enough=number>=n;
-      return '<span class="'+(enough?'':'short')+'">'+item(icon(k))+label(k)+' <b>'+number+' / '+n+'</b></span>';
+    // 只展示来源。跳转到配方、仓库或摊位后，由玩家自己决定是否开工、取出或购买。
+    const paths={
+      coins:['去卖收成','toMarket','sell','带上收成，去钟楼集市卖货。'],
+      egg:['去鸡舍','pen','hen','风车牧场的母鸡每天都会下蛋。'],
+      milk:['去杂货摊','toMarket','store','镇上有鲜奶，也可以去牧场牛棚或屋后草甸挤奶。'],
+      honey:['去杂货摊','toMarket','store','镇上有蜂蜜，建好蜂箱也能每天取蜜。'],
+      wheat:['去麦坡','wheat','','在金穗麦坡开垄、播种，成熟后收麦粒。'],
+      apple:['去草甸','travel','meadow','苹果树下找一找，山坡花园的树结果后也能摘。'],
+      daisies:['去溪桥','travel','brook','在白桦溪桥和屋后草甸采雏菊。'],
+      berry:['去松影林','travel','wood','沿林间小路找黑莓，摘完等下一个谷中日。'],
+      shell:['去溪桥','travel','brook','白桦溪桥边有时会出现珍珠贝，钓鱼也可能钓到。'],
+      wool:['去羊圈','pen','sheep','绵羊和羊驼都能剪毛，喂胡萝卜能多收一捆。山顶小摊每份薰衣草能换一捆。']
+    };
+    const source=(s,k)=>{
+      const links=[],add=(text,act,arg,info='')=>links.push({text,act,arg,info});
+      for(const id of k==='wool'?['wool','fleece']:[k]){
+        const n=s.warehouse.stock[id];
+        if(n)add('去取出','warehousePick','all:'+id,'保管区有 '+n+' 份'+Warehouse.catalog[id].name+'，取出后可用。');
+      }
+      if(s.kept[k])add('看预留','bag','','有 '+s.kept[k]+' 份留给厨房，可在背篓点「−」取消预留。');
+      for(const [id,q] of Object.entries(W.recipes)){
+        if(!q.out[k])continue;
+        const site=siteName(s,q.site),ready=s.workshop.jobs[q.site].some(j=>j.end<=W.stamp(s)&&W.recipes[j.key].out[k]);
+        if(ready)add('去领成品','shopfront',q.site,site+'有做好的'+label(k)+'，按批入库后再交货。');
+        const built=q.site==='windmill'||W.built(s,q.site);
+        add((built?'去':'建')+site,'shopRecipe',id,words(q.cost)+'，一批做 '+q.out[k]+' 份'+label(k)+'。');
+        if(ready)break;
+      }
+      if(paths[k])add(...paths[k]);
+      if(k==='wool'){
+        add('去羊驼舍','pen','alpaca','羊驼绒和牧场羊毛放在一起。');
+        add('去草甸','pasture','sheep','草甸的羊毛也能直接使用。');
+        add('去换羊毛','terraceStore','','薰衣草、月白玫瑰、金莲花都能换羊毛。');
+      }
+      if(k==='grain'||k==='flour')add('去杂货摊','toMarket','store','钟楼集市也能直接买到。');
+      if(k==='milk')add('去牛棚','pen','cow','成年奶牛每天产奶。');
+      if(F.crops.includes(k))add('去小院','travel','yard','在小院或屋后菜畦种'+label(k)+'，种子不够可以去集市买。');
+      if(Terrace.ids.includes(k)){
+        const i=Terrace.ids.indexOf(k);
+        add('去梯田','terrace','','在云上梯田种'+label(k)+'。开垦'+Terrace.fields[i].name+'后可以买种子，路上捡到的也能种。');
+      }
+      const site=Works.ids.find(id=>Works.plans[id].product===k);
+      if(site){
+        add('去'+Works.plans[site].name,'worksSite',site,'到山麓工场领'+label(k)+'。');
+        add('去建材铺','materialShop','','着急用时可以到镇上高价补货。');
+      }
+      return links;
+    };
+    const need=(s,cost,origin='')=>'<div class="shop-pile">'+Object.entries(cost).map(([k,n])=>{
+      const number=W.amount(s,k),head=item(icon(k))+label(k)+' <b>'+number+' / '+n+'</b>';
+      if(number>=n||!origin)return '<span>'+head+'</span>';
+      const first=source(s,k)[0];
+      return btn('shopFind','<span>'+head+'</span>'+small('差 '+(n-number)+' · '+(first?.text||'看来源')+' ›'),'shop-short',origin+':'+k);
     }).join('')+'</div>';
+    function shopFind(code){
+      const [type,key,k]=code.split(':'),s=state();
+      const part=({order:W.orders,recipe:W.recipes,build:W.plans})[type]?.[key];
+      if(!part?.cost||!Object.hasOwn(part.cost,k))return;
+      const n=part.cost[k],have=W.amount(s,k);
+      const title=type==='order'?part.title:type==='recipe'?words(part.out):part.name;
+      const from=type==='order'?btn('orderList','回到订单','sub',part.who):
+        type==='recipe'?btn('shopRecipe','回到配方','sub',key):btn('shopfront','回到图纸','sub',key);
+      const rows=source(s,k).map(q=>'<div class="shop-line"><span>'+q.info+'</span>'+btn(q.act,q.text,'soft',q.arg)+'</div>').join('');
+      page('shopFind',label(k)+'从哪儿来',banner(icon(k),title,'需要 '+n+' 份，能用 '+have+' 份。'+
+        (n>have?'还差 '+(n-have)+' 份。':'已经备齐了。'))+rows+controls(from,back()));
+    }
     const pack=(t,things)=>'<div class="shop-pile">'+t+Object.entries(things).map(([k,n])=>
       '<span>'+item(icon(k))+label(k)+' × '+n+'</span>').join('')+'</div>';
     const hint=()=>'<div class="shop-hint">可用 / 所需。周转区的材料可以直接用。保管区、食槽和晚饭留菜都不动。</div>';
@@ -56,10 +118,12 @@
         controls(board(),store(),btn('daily','今日委托'))+grid(cards)+
         '<div class="shop-title">沿街走走</div>'+grid(views,'shop-walk')+controls(street(),btn('wheat',item('wheat')+'金穗麦坡'),btn('ranch','牧场手册','sub'),sources()));
     }
-    function blueprint(s,id){
+    function blueprint(s,id,recipe){
       const q=W.plans[id],ok=W.afford(s,q.cost);
-      page('shopfront',q.name,banner(id,'图纸上的'+q.name,q.text)+need(s,q.cost)+hint()+
+      const note=recipe?'先建好'+q.name+'，就能做'+words(W.recipes[recipe].out)+'。':q.text;
+      page('shopfront',q.name,banner(id,'图纸上的'+q.name,note)+need(s,q.cost,'build:'+id)+hint()+
         controls(btn('shopBuild','用这些材料建造','primary',id,!ok),sources())+controls(back(),btn('terrace','云上梯田','sub')));
+      if(recipe)ui.$('#panel [data-act=shopBuild]').dataset.recipe=recipe;
     }
     function garden(s,id){
       const q=W.plans[id],sat=s.workshop.rest[id]===s.day;
@@ -68,16 +132,24 @@
         controls(!sat?btn('shopSit','坐一会儿','primary',id):'',btn('improve','修缮 · '+Tiers.numeral[Tiers.level(s,id)],'soft',id),street(),back()));
     }
     function shopBuild(id){
-      if(W.build(state(),id))flow('chop',()=>shopfront(id),W.plans[id].name+'落成了。');
+      const recipe=ui.$('#panel [data-act=shopBuild]')?.dataset.recipe;
+      if(W.build(state(),id))flow('chop',()=>shopfront(id,recipe),W.plans[id].name+'落成了。');
     }
     function shopSit(id){
       if(W.rest(state(),id))flow('seed',()=>shopfront(id));
     }
-    function shopfront(id){
+    function shopRecipe(key){
+      if(!Object.hasOwn(W.recipes,key))return;
+      here(()=>{
+        if(!Countryside.street)actions().street();
+        shopfront(W.recipes[key].site,key);
+      });
+    }
+    function shopfront(id,recipe=''){
       if(!W.buildings.includes(id)&&id!=='windmill')return;
       const s=state();
       if(s.place!=='ranch')return here(()=>shopfront(id));
-      if(id!=='windmill'&&!W.built(s,id))return blueprint(s,id);
+      if(id!=='windmill'&&!W.built(s,id))return blueprint(s,id,recipe);
       if(W.plans[id]?.rest)return garden(s,id);
       const free=W.capacity(s,id)-W.pending(s,id),ready=W.ready(s,id),hand=!W.built(s,id);
       const list=s.workshop.jobs[id].map(job=>{
@@ -87,9 +159,9 @@
       }).join('');
       const recipes=Object.entries(W.recipes).filter(([,q])=>q.site===id).map(([key,q])=>{
         const ok=W.afford(s,q.cost),pic=Object.keys(q.out)[0];
-        return '<div class="shop-recipe"><div class="shop-line">'+item(icon(pic))+
+        return '<div class="shop-recipe'+(recipe===key?' requested':'')+'"><div class="shop-line">'+item(icon(pic))+
           '<span><b>'+words(q.out)+'</b>'+small(when(W.minutes(s,key)))+'</span>'+
-          btn('makeBatch',!free?'已排满':ok?'做一批':'缺原料','primary',key,!ok||!free)+'</div>'+need(s,q.cost)+'</div>';
+          btn('makeBatch',!free?'已排满':ok?'做一批':'缺原料','primary',key,!ok||!free)+'</div>'+need(s,q.cost,'recipe:'+key)+'</div>';
       }).join('');
       const lead=hand?'手磨慢些，建好风车后，新一批只花三分之一的时间。':
         id==='windmill'?'领到的面粉和饲料直接入库。厨房能用面粉，给动物加餐时能用饲料。':'领到的成品直接入库，可以交订单，也能在成品柜里卖。';
@@ -98,9 +170,10 @@
         (id==='windmill'?controls(btn('wheat',item('wheat')+'去种麦子','soft'),btn('bag','看看粮袋','sub')):'')+
         list+(ready?controls(btn('takeBatch','按批入库 · '+ready+' 批待领','primary',id),btn('warehouse','仓库')):'')+
         '<div class="shop-recipes">'+recipes+'</div>'+hint()+
-        (id==='windmill'?p('混合饲料能喂家里的鸡和猪，也能给牧场里的小鸡、小猪仔和小鸭加餐。'):'')+
+        (id==='windmill'?p('混合饲料能喂鸡、猪和白鸭。'):'')+
         p('翻手册、出门或者关掉游戏，工坊都会照常开工。')+
         controls(back(),hand?btn('castlePlan','去建风车','soft','windmill'):store(),sources()));
+      if(recipe)ui.$('#panel .requested')?.scrollIntoView({block:'center'});
     }
     const mill=()=>shopfront('windmill');
     function makeBatch(key){
@@ -129,7 +202,7 @@
     function shopSources(){
       const s=state();
       const info=[
-        ['travel','yard','maize','小院','收鸡蛋，种甜玉米和胡萝卜。'],
+        ['travel','yard','maize','小院','种草莓、甜玉米和胡萝卜。'],
         ['wheat','','wheat','金穗麦坡','亲手开一块麦田。割下的麦子能磨面、配饲料，麦种单独留着。'],
         ['terrace','','lavender','云上梯田','南瓜、薰衣草、葡萄、玫瑰和金莲花。想换建材，找山顶货郎。'],
         ['works','','lumberyard','山麓工场','采木场出木料，采石场出石料，砖窑烧红砖，木工坊做房梁。'],
@@ -163,9 +236,9 @@
         const o=W.orders[key],done=served[key]===s.day,can=W.possible(s,key);
         return '<div class="shop-request'+(done?' sent':'')+'"><div class="shop-line"><b>'+o.title+'</b>'+
           btn('fillOrder',done?'今天已送':can?'按单交货':'还差材料','primary',key,!can)+'</div>'+small(o.text)+
-          need(s,o.cost)+pack('回礼',o.reward)+'</div>';
+          need(s,o.cost,done?'':'order:'+key)+pack('回礼',o.reward)+'</div>';
       }).join('');
-      page('orderList',F.friend(s,who)+'的订单',hint()+tickets+controls(board(),back(),sources()));
+      page('orderList',F.friend(s,who)+'的订单','<div data-customer="'+who+'">'+hint()+tickets+'</div>'+controls(board(),back(),sources()));
     }
     function fillOrder(key){
       const s=state(),before=W.grade(s);
@@ -183,7 +256,7 @@
         '<div class="shop-stamp'+(i<level?' on':'')+'"><i>'+n+' 单</i><div><b>'+title+'</b>'+small(text)+'</div></div>').join('');
       page('shopBadges','回执上的印章',p('累计送出 '+total+' 单。已经开工的批次保持原来的时间。')+badges+controls(board(),back()));
     }
-    return {workshop,shopfront,mill,shopBuild,shopSit,makeBatch,takeBatch,shopStore,shopSell,shopSources,
+    return {workshop,shopfront,shopRecipe,shopFind,mill,shopBuild,shopSit,makeBatch,takeBatch,shopStore,shopSell,shopSources,
       orderBoard,orderList,fillOrder,shopBadges};
   }
   window.WorkshopBook={create};

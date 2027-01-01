@@ -71,6 +71,105 @@ test('鸭蛋与鸡蛋分开，羊驼绒和羊毛共用仓库。加餐每天一�
   for(const k of ['brick','stone','beam'])assert.equal(s.ranch.stock[k],materials[k]);
 });
 
+test('牛羊、白鸭与羊驼长大后每轮可加一份。按原食谱扣粮，不动预留和保管区，鸭子可选饲料',()=>{
+  for(const kind of ['cow','sheep','duck','alpaca']){
+    const s=rich(),{days,period,product,food}=R.animals[kind];
+    assert.ok(R.upgrade(s,kind));
+    const a=R.adopt(s,kind),b=R.adopt(s,kind);
+    assert.ok(!R.treat(s,a.id));
+    F.advance(s,1440*days);
+    const grain=s.granary.stock,stock=s.bag[food];
+    assert.equal(Warehouse.move(s,food,'in',1),1);F.reserve(s,food,stock-1);
+    assert.ok(!R.treat(s,a.id));assert.ok(!R.treat(s,a.id,'wood'));
+    if(kind!=='duck')assert.ok(!R.treat(s,a.id,'grain'));
+    assert.equal(s.granary.stock,grain);
+    F.reserve(s,food,stock-2);
+    assert.ok(Warehouse.received(s,{[food]:1}));
+    assert.ok(R.treat(s,a.id));assert.ok(!R.treat(s,a.id));
+    assert.equal(s.bag[food],stock-2);assert.equal(s.kept[food],stock-2);
+    assert.equal(Warehouse.fresh(s,food),0);assert.equal(s.warehouse.stock[food],1);
+    assert.ok(!R.treat(s,a.id,'grain'));assert.equal(R.available(s,a),2);
+    assert.equal(R.available(s,b),1);
+    assert.deepEqual(R.collectAll(s,kind),{[product]:3});
+    assert.ok(!R.treat(s,a.id));assert.equal(R.until(s,a),period);
+    F.reserve(s,food,0);
+    if(kind==='duck'){
+      assert.ok(Warehouse.received(s,{grain:1}));assert.ok(R.treat(s,b.id,'grain'));
+      assert.equal(Warehouse.fresh(s,'grain'),0);assert.equal(s.granary.stock,grain-1);
+    }else assert.ok(R.treat(s,b.id));
+    assert.equal(R.available(s,b),0);verify(s);
+    F.advance(s,1440*period);assert.equal(R.available(s,b),2);
+    assert.ok(!R.treat(s,b.id));assert.deepEqual(R.collect(s,b.id),{[product]:2});
+    verify(s);
+  }
+  const s=rich();
+  for(const kind of ['pig','hen']){
+    R.upgrade(s,kind);const a=R.adopt(s,kind);
+    F.advance(s,6*1440);assert.ok(!R.treat(s,a.id));assert.ok(!R.treat(s,a.id,'grain'));
+  }
+  assert.ok(!R.treat(s,-1));assert.ok(!R.treat(s,999));
+});
+
+test('多轮只给加过餐的轮次增产，攒满不再扣粮，仓位不够留住奖励和首次收获',()=>{
+  let s=rich();R.upgrade(s,'sheep');
+  let a=R.adopt(s,'sheep'),b=R.adopt(s,'sheep');
+  F.advance(s,5*1440);
+  for(let i=0;i<3;i++){
+    if(i)F.advance(s,3*1440);
+    assert.ok(R.treat(s,b.id));assert.equal(R.available(s,b),2*(i+1));
+  }
+  F.advance(s,12*1440);
+  assert.ok(R.treat(s,a.id));assert.equal(R.available(s,a),4);
+  assert.equal(R.count(s,'sheep'),10);
+  F.newDay(s);assert.ok(!R.treat(s,a.id));assert.ok(!R.treat(s,b.id));
+  assert.equal(Warehouse.move(s,'apple','in',57),57);
+  const before=clone(s);
+  assert.ok(!R.collectAll(s,'sheep'));assert.deepEqual(s,before);
+  s=F.validate(clone(s));[a,b]=s.ranch.animals;
+  assert.equal(Warehouse.move(s,'apple','out',1),1);
+  assert.deepEqual(R.collectAll(s,'sheep'),{wool:4});
+  assert.equal(a.first,s.day);assert.equal(a.last,s.day);assert.equal(R.until(s,a),3);
+  assert.equal(b.first,0);assert.equal(b.last,0);assert.equal(R.available(s,b),6);
+  assert.equal(Warehouse.move(s,'apple','out',6),6);
+  assert.deepEqual(R.collect(s,b.id),{wool:6});assert.equal(Warehouse.fresh(s,'wool'),10);
+  assert.ok(!R.collectAll(s,'sheep'));verify(s);
+});
+
+test('迟收一两轮保留剩余进度，攒满三轮后重新计时。旧档不补写额外字段',()=>{
+  let s=rich();R.upgrade(s,'sheep');
+  const a=R.adopt(s,'sheep');
+  assert.deepEqual(F.validate(clone(s)),s);
+  F.advance(s,7*1440);
+  assert.deepEqual(R.collect(s,a.id),{wool:1});assert.equal(a.first,8);assert.equal(a.last,8);
+  assert.equal(R.until(s,a),1);assert.ok(R.treat(s,a.id));
+  s=F.validate(clone(s));const b=R.find(s,a.id);
+  F.newDay(s);assert.equal(R.available(s,b),2);assert.ok(!R.treat(s,b.id));
+  F.advance(s,4*1440);assert.equal(R.available(s,b),3);
+  assert.deepEqual(R.collect(s,b.id),{wool:3});assert.equal(b.last,13);assert.equal(b.first,8);
+  assert.equal(R.until(s,b),2);verify(s);
+  F.advance(s,9*1440);assert.deepEqual(R.collect(s,b.id),{wool:3});
+  assert.equal(R.until(s,b),3);assert.equal(b.first,8);verify(s);
+  for(const span of [2,3,4]){
+    const copy=clone(s);let n=0;
+    for(let d=0;d<60;d+=span){F.advance(copy,span*1440);n+=R.collectAll(copy,'sheep').wool||0}
+    assert.equal(n,20);verify(copy);
+  }
+});
+
+test('拒绝伪造的加餐和生长进度。每种圈舍后两级羊毛分别为 4、6 捆',()=>{
+  const s=rich();
+  for(const k of R.ids)assert.deepEqual(R.animals[k].costs.slice(3).map(t=>t.wool),[4,6]);
+  R.upgrade(s,'duck');const a=R.adopt(s,'duck');
+  F.advance(s,4*1440);R.collect(s,a.id);R.treat(s,a.id);verify(s);
+  for(const patch of [
+    b=>b.progress=-1,b=>b.progress=2,b=>b.progress=.5,b=>b.meal=null,
+    b=>b.meal.day++,b=>b.meal.day--,b=>b.meal.extra=2,b=>b.meal.extra=-1,
+    b=>b.meal.extra=true,b=>b.last=4
+  ]){
+    const bad=clone(s.ranch);patch(bad.animals[0]);assert.throws(()=>R.validate(bad,s.day));
+  }
+});
+
 test('每窝五级可领养十只，额外保留常住动物。离开一年存三轮，收取后重新按生产间隔计算',()=>{
   const s=rich();
   // 六窝一起收 180 份，再接次日的奶和蛋。

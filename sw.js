@@ -1,5 +1,5 @@
 // 版本与安装目录共同确定缓存名字。整批下载成功之后才切换，保留正在玩的旧页面。
-const version='evening-breeze-yard-161a-'+self.registration.scope;
+const version='evening-breeze-yard-162a-'+self.registration.scope;
 const scenes=["cottage","yard","village","wood","meadow","brook","fishing-dock","fishing-bridge","fishing-pool",
   "garden","lake","ranch","terrace","wheat","kingdom","works"];
 const art=["cover","cover-phone","liuyi","actors-animals","actors-people","locals","farmyard","seated","tackle",

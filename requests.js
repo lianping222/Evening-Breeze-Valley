@@ -52,6 +52,12 @@
   }
   const seen=(s,id)=>s.finds.includes('watch-'+id)||s.fishingBook.some(f=>f.id===id&&f.day===s.day);
   const available=(s,q)=>q.watch?seen(s,q.id):W.amount(s,q.id)>0;
+  function trip(s,ref,spot){
+    if(!ref||ref.day!==s.day||![0,1].includes(ref.i)||s.requests.last[ref.i]===s.day)return;
+    const q=order(s,ref.i);
+    if(q.id!==ref.id)return;
+    return {...Angling.route(s,q.id,q.watch,spot),id:q.id,watch:q.watch,have:available(s,q)};
+  }
   function deliver(s,i,id,date){
     const q=order(s,i);
     if(!q||q.id!==id||s.day!==date||s.requests.last[i]===s.day||!available(s,q))return false;
@@ -67,15 +73,35 @@
   }
   function book(ui,state){
     const {show,btn,controls,item,flash,sync,html}=ui;
+    // 转身回去看单再下竿，仍接着算。计数只留在当前页面，不写入玩家存档。
+    const trips=new WeakMap();
     const fmt=pack=>Object.entries(pack).map(([k,n])=>W.labels[k]+' × '+n).join('、');
     const hint=(s,q)=>q.id==='moonfish'&&s.weather==='rain'&&!seen(s,q.id)?
       q.note+'点左上角的天气，在「今天想换个天气」里选「放晴」。':q.note;
+    function stock(s,q){
+      if(q.watch)return '';
+      const held=s.kept[q.id]||0,safe=s.warehouse?.stock[q.id]||0;
+      if(!held&&!safe)return '';
+      return '<p>'+W.labels[q.id]+(held?'已预留 '+held+' 份，去背篓点「−」可解除预留。':'')+
+        (safe?'保管区有 '+safe+' 份，取出后就能交。':'')+'</p>'+
+        controls(held?btn('bag','看预留'):'',safe?btn('warehousePick','去保管区取出','soft',(q.i<2?'fish:':'goods:')+q.id):'');
+    }
+    function directions(s,q,code){
+      const a=Angling.route(s,q.id,q.watch);
+      const name=Angling.spots[a.spot].name+' · '+Angling.baits[a.bait].name+' · '+a.layer;
+      const hours={sunfish:'谷里 16:30 到 20:15。',koi:'谷里 05:30 到 08:30，或 16:30 到 20:15。'};
+      const line=a.reason?a.reason+'。':'已选好饵和落点。趁鱼讯还在，按单最多 8 竿遇到它。上岸后记得回来交单。';
+      return '<p><b>'+name+'</b><br>'+(hours[q.id]||'')+line+'</p>'+
+        controls(btn('fishDaily','按鱼单去钓','primary',code,!!a.reason),
+          a.reason&&['moonfish','eel','sturgeon'].includes(q.id)?btn('weather','看天气'):'',
+          !q.watch&&window.Warehouse&&!Warehouse.free(s)?btn('warehouse','去腾仓位'):'');
+    }
     function daily(){
       const s=state();
       const ticket=i=>{
         const q=order(s,i),ok=available(s,q),done=s.requests.last[i]===s.day;
         const body='<div class="shop-line">'+item(q.id)+'<span><b>'+q.title+'</b><small>'+html(F.friend(s,q.who))+' · '+W.labels[q.id]+'</small></span>'+
-          btn('orderPreview',done?'已送达':q.watch?'看鱼讯':'看委托',ok?'primary':'soft',i,done)+'</div>';
+          btn('orderPreview',done?'已送达':ok?'去交单':q.watch?'看鱼讯':'看委托',ok?'primary':'soft',i,done)+'</div>';
         return '<div class="shop-request'+(done?' sent':'')+'">'+body+'<small>'+hint(s,q)+'</small><small>回礼　'+fmt(q.gift)+'</small></div>';
       };
       show('daily','第 '+s.day+' 天 · 今日委托','<p>已送达 '+total(s)+' 单。午夜换一组，喜欢哪一张就做哪一张。回礼是物品，不占卖货加成。</p>'+
@@ -87,18 +113,29 @@
     function orderPreview(num){
       const s=state(),q=order(s,+num);
       if(!q||s.requests.last[q.i]===s.day)return daily();
-      const have=available(s,q),name=W.labels[q.id];
-      const need=q.watch?(have?'今天已经见过它了。':'今天还没见过它。'):'需要 '+name+' × 1，手上有 '+W.amount(s,q.id)+' 份。';
+      const have=available(s,q),name=W.labels[q.id],code=[s.day,q.i,q.id].join('-');
+      const need=q.watch?(have?'今天已经见过它了。':'今天还没见过它。'):'需要 '+name+' × 1，可用 '+W.amount(s,q.id)+' 份。';
       show('orderPreview',q.title,'<div class="strip">'+item(q.id)+'<div><b>'+name+'</b><small>'+hint(s,q)+'</small></div></div>'+
         '<p>'+need+'<br>收下 '+fmt(q.gift)+'。'+(q.watch?'只分享见闻，不用交鱼。':'保管区的物品和预留的食材都不动。')+'</p>'+
-        controls(btn('daily','回去看看'),q.i<2?btn('spots','去水边'):btn('shopfront','去做蛋糕','soft','patisserie'),
-          btn('deliverDaily',q.watch?'分享观察':'送一份','primary',[s.day,q.i,q.id].join('-'),!have)));
+        (have?'':stock(s,q)+(q.i<2?directions(s,q,code):controls(btn('shopRecipe','去做'+name,'soft',q.id))))+
+        controls(btn('daily','回去看看'),q.i<2?btn('spots','去水边'):btn('shopfront','去蛋糕坊','soft','patisserie'),
+          btn('deliverDaily',q.watch?'分享观察':'送一份','primary',code,!have)));
     }
-    return {daily,orderPreview,duckOrder(){if(Ledger.order(state())){sync();daily();flash('收到了两份面粉和两瓶鲜奶。')}},deliverDaily(code){
+    function fishDaily(code){
+      const [day,i,id]=code.split('-'),s=state(),ref={day:+day,i:+i,id};
+      const a=trip(s,ref);
+      if(!a)return daily();
+      if(a.have||a.reason)return orderPreview(ref.i);
+      if(!trips.has(s))trips.set(s,[]);
+      const visits=trips.get(s);
+      if(visits[i]?.day!==s.day)visits[i]={...ref,misses:0,back:()=>s.day===ref.day?orderPreview(ref.i):daily()};
+      ui.beginFishing(a.spot,visits[i]);
+    }
+    return {daily,orderPreview,fishDaily,duckOrder(){if(Ledger.order(state())){sync();daily();flash('收到了两份面粉和两瓶鲜奶。')}},deliverDaily(code){
       const [day,i,id]=code.split('-'),q=deliver(state(),+i,id,+day);
       if(q){sync();Nature.play('harvest')}
       daily();flash(q?'回礼收好了，'+fmt(q.gift)+'。':'委托或库存变了，东西还在。',2900);
     }};
   }
-  window.Requests={cakes,create,validate,total,order,remember,available,deliver,book};
+  window.Requests={cakes,create,validate,total,order,remember,available,deliver,trip,book};
 })();

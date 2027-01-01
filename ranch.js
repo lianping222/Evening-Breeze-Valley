@@ -28,8 +28,8 @@
   // 扩建最后两档不改变原有三级的开拓册与王城条件。
   for(const [i,k] of ids.entries()){
     animals[k].costs.push(
-      {coins:270+28*i,wood:18+i,brick:20+i,stone:17+i,beam:13+i,wool:7},
-      {coins:510+50*i,wood:26+i*2,brick:32+i,stone:27+i,beam:20+i,wool:10});
+      {coins:270+28*i,wood:18+i,brick:20+i,stone:17+i,beam:13+i,wool:4},
+      {coins:510+50*i,wood:26+i*2,brick:32+i,stone:27+i,beam:20+i,wool:6});
     animals[k].names.push(...['杏子','山风','棉铃','青禾'].map(n=>n+'·'+animals[k].name));
   }
   const acceptsGrain=k=>['hen','pig','duck'].includes(k);
@@ -79,9 +79,19 @@
   const complete=s=>castle(s).every(Boolean);
   const party=s=>here(s)&&s.ranch.host===s.day;
   const grown=(s,a)=>a.id<0?!a.remaining:s.day-a.born+a.bonus>=animals[a.kind].days;
-  const due=a=>a.last?a.last+animals[a.kind].period:a.born+animals[a.kind].days-a.bonus;
+  const individual=a=>a.id>0&&a.kind!=='hen'&&a.kind!=='pig';
+  const due=a=>a.last?a.last+animals[a.kind].period-(a.progress||0):a.born+animals[a.kind].days-a.bonus;
   const until=(s,a)=>a.id<0?a.remaining:Math.max(0,due(a)-s.day);
-  const available=(s,a)=>a.id<0||until(s,a)?0:Math.min(3,1+Math.floor((s.day-due(a))/animals[a.kind].period));
+  const rounds=(day,a)=>a.id<0||day<due(a)?0:Math.min(3,1+Math.floor((day-due(a))/animals[a.kind].period));
+  function available(s,a){
+    const n=rounds(s.day,a);
+    return n?n+(a.meal?.extra||0):0;
+  }
+  // 已有收成时给最新一轮加餐，空着时留给下一轮。攒到三轮便不再往上叠加。
+  function canTreat(s,a){
+    if(!a||!individual(a)||!grown(s,a)||a.meal?.day===s.day)return false;
+    return !a.meal?.extra||rounds(s.day,a)>Math.max(1,rounds(a.meal.day,a));
+  }
   const count=(s,k)=>herd(s,k).reduce((n,a)=>n+available(s,a),0);
   const eggCount=s=>s.eggs+count(s,'hen');
   const pigCount=s=>Number(!!s.pig&&!s.dug)+s.granary.found+count(s,'pig');
@@ -91,6 +101,14 @@
       const label=animals[a.kind].product;
       F.note(s,'第一次从「'+a.name+'」这里收到了'+labels[label]+'。');
       if(label==='duckEgg')F.record(s,'firstDuckEgg','掌心躺着一枚青壳鸭蛋，摸起来还有一点暖。');
+    }
+    if(individual(a)){
+      // first 和 last 都是实际领货日。未满三轮时把已经过去的零头留给下一轮。
+      const progress=rounds(s.day,a)<3?(s.day-due(a))%animals[a.kind].period:0;
+      if(progress)a.progress=progress;
+      else delete a.progress;
+      if(a.meal?.day===s.day)a.meal.extra=0;
+      else delete a.meal;
     }
     a.last=s.day;
   }
@@ -126,7 +144,18 @@
       check(!last||last>=born+days-bonus);
       const first=a.first===undefined?0:a.first;
       check(valid(first,last)&&(!first||first>=born+days-bonus));
-      r.animals.push({id,kind,name,born,bonus,fed,last,first});
+      const pet={id,kind,name,born,bonus,fed,last,first};
+      if(a.progress!==undefined){
+        check(individual(pet)&&valid(a.progress,animals[kind].period-1)&&a.progress>0&&last-a.progress>=born+days-bonus);
+        pet.progress=a.progress;
+      }
+      if(a.meal!==undefined){
+        check(individual(pet)&&a.meal&&valid(a.meal.day,day)&&a.meal.day>=born+days-bonus);
+        const {day:ate,extra}=a.meal;
+        check(valid(extra,Math.max(1,rounds(ate,pet)))&&(extra?ate>=last:ate===last));
+        pet.meal={day:ate,extra};
+      }
+      r.animals.push(pet);
     }
     check(typeof raw.firstHen==='boolean'&&(raw.firstHen?r.pens.hen&&raw.serial:!r.animals.some(a=>a.kind==='hen')));
     return Object.assign(r,{serial:raw.serial,firstHen:raw.firstHen,name:raw.name,flag:raw.flag,host:raw.host});
@@ -196,15 +225,24 @@
     else a.name=next;
     return true;
   }
+  function takeSnack(s,a,food){
+    if(food===undefined)return pay(s,{[animals[a.kind].food]:1});
+    if(food!=='grain'||!acceptsGrain(a.kind)||!s.granary.stock)return false;
+    s.granary.stock--;window.Warehouse?.consume(s,'grain',1);
+    return true;
+  }
   function feed(s,id,food){
     const a=find(s,id);
-    if(!here(s)||!a||id<0||grown(s,a)||a.fed===s.day)return false;
-    if(food==='grain'){
-      if(!acceptsGrain(a.kind)||!s.granary.stock)return false;
-      s.granary.stock--;window.Warehouse?.consume(s,'grain',1);
-    }else if(food!==undefined||!pay(s,{[animals[a.kind].food]:1}))return false;
+    if(!here(s)||!a||id<0||grown(s,a)||a.fed===s.day||!takeSnack(s,a,food))return false;
     a.fed=s.day;a.bonus++;
     if(grown(s,a))F.note(s,'今天摸摸「'+a.name+'」的头，已经不用弯那么低了。');
+    window.Hearth?.enjoy(s,'ranchSnack',2);
+    return true;
+  }
+  function treat(s,id,food){
+    const a=find(s,id);
+    if(!here(s)||!canTreat(s,a)||!takeSnack(s,a,food))return false;
+    a.meal={day:s.day,extra:(a.meal?.extra||0)+1};
     window.Hearth?.enjoy(s,'ranchSnack',2);
     return true;
   }
@@ -282,6 +320,6 @@
   }
   window.Ranch={create,validate,animals,ids,plans,buildings,flags,resources,labels,castle,level,capacity,herd,find,
     residents,family,room,total,penOpen,hasPig,available,eggCount,pigCount,picked,count,
-    complete,party,grown,until,amount,afford,spendResource,upgradeCost,upgrade,adoptPrice,adopt,rename,acceptsGrain,feed,collect,collectAll,
+    complete,party,grown,until,amount,afford,spendResource,upgradeCost,upgrade,adoptPrice,adopt,rename,acceptsGrain,feed,canTreat,treat,collect,collectAll,
     release,build,move,name,flag,ready,gather,blocker,canFeast,feast};
 })();

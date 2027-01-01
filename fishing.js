@@ -94,6 +94,24 @@
       return wt*(rare(id)?scarce[grade]:F.data[id].sale>=20?valuable[grade]:1);
     });
   };
+  // 鱼单只选钓位、挂饵和落点。时辰、天气、可带走的名额仍按这片水的实际情况判断。
+  const routes={
+    carp:['dock','corn',.35],perch:['bridge','lure',.5],minnow:['dock','fly',.32],tench:['dock','corn',.35],
+    common:['bridge','corn',.75],chub:['dock','fly',.34],trout:['pool','fly',.5],crayfish:['dock','worm',.32],
+    pike:['bridge','lure',.8],catfish:['bridge','worm',.78],salmon:['pool','lure',.78],eel:['bridge','worm',.78],
+    sunfish:['pool','corn',.5],moonfish:['pool','fly',.5],koi:['dock','corn',.39],sturgeon:['bridge','lure',.8]
+  };
+  const water=depth=>depth<.41?'浅水':depth>.61?'深水':'水中央';
+  function route(s,id,watch,here){
+    const [first,bait,depth]=routes[id],index=F.fish.indexOf(id);
+    const live=k=>weights(s,k,bait,depth)[index]>0;
+    // 交货单优先找还带得走的钓位。观察单即使自动放流也能完成。
+    const spot=here||(!watch&&!left(s,first)&&Object.keys(spots).find(k=>left(s,k)&&live(k)))||first;
+    const layer=water(depth);
+    const reason=!live(spot)?'现在没有这种鱼讯':!watch&&!left(s,spot)?'带鱼名额已满':
+      !watch&&window.Warehouse&&!Warehouse.room(s,{[id]:1})?'仓库已满':'';
+    return {spot,bait,depth,layer,reason};
+  }
   function weighted(list,random){
     let cursor=random()*list.reduce((a,b)=>a+b,0);
     for(let i=0;i<list.length;i++)if((cursor-=list[i])<0)return i;
@@ -107,20 +125,31 @@
     shell:{title:'珍珠贝',text:'线绕在水草上，里面居然藏着一枚亮闪闪的贝壳。'},
     letter:{title:'漂流瓶',text:'“小镇的钟敲过八点以后，去松影潭看看。晴天的晚上，有月亮在水底游。”'}
   };
-  function encounter(s,spot,bait,depth,random){
-    const idle=.10+(s.weather==='rain'?-.026:0)+(F.night(s)>.65?.045:0)+(bait==='lure'?.032:0);
+  const idleRate=(s,bait)=>.10+(s.weather==='rain'?-.026:0)+(F.night(s)>.65?.045:0)+(bait==='lure'?.032:0);
+  function encounter(s,spot,bait,depth,random,target){
+    const idle=idleRate(s,bait);
     const n=random();
-    if(n<idle)return null;
-    if(n<idle+.082)return {id:['shell','boot','letter'][Math.floor(random()*3)],odd:true,power:.19};
-    const id=F.fish[weighted(weights(s,spot,bait,depth),random)], [lo,hi,factor,power]=species[id];
+    if(!target&&n<idle)return null;
+    if(!target&&n<idle+.082)return {id:['shell','boot','letter'][Math.floor(random()*3)],odd:true,power:.19};
+    const id=target||F.fish[weighted(weights(s,spot,bait,depth),random)], [lo,hi,factor,power]=species[id];
     const size=clamp(random()**1.45+(depth-.5)*.16+rand(random,-.065,.065),0,1);
     const cm=Math.round(lo+(hi-lo)*size);
     const g=Math.round(cm**3*factor*rand(random,.87,1.12));
     return {id,cm,g:Math.max(6,g),power:clamp(power+size*.19-.085,.14,1),spot};
   }
+  function byOrder(s,spot,bait,depth,random,order,plan){
+    // 只补足目标鱼本来的概率与 18% 之间的差额。空竿、杂物和其他鱼仍通过原抽选产生。
+    const w=weights(s,spot,bait,depth),n=w[F.fish.indexOf(plan.id)];
+    if(!n)return encounter(s,spot,bait,depth,random);
+    const base=(1-idleRate(s,bait)-.082)*n/w.reduce((a,b)=>a+b,0);
+    const direct=order.misses>=7||base<.18&&random()<(.18-base)/(1-base);
+    const fish=encounter(s,spot,bait,depth,random,direct?plan.id:null);
+    order.misses=fish?.id===plan.id?0:(order.misses||0)+1;
+    return fish;
+  }
   // 未落袋前不改背包。抬手、离开、失手后都不能重复结算。
   class Cast {
-    constructor(s,spot,bait,x,y,random=Math.random){
+    constructor(s,spot,bait,x,y,random=Math.random,order=null){
       if(!Object.hasOwn(spots,spot)||!Object.hasOwn(baits,bait))throw Error('钓点或钓饵不可用');
       this.spot=spot;this.bait=bait;
       // 鱼竿只缓和收线时的张力增长，鱼种与带走上限由钓位决定。
@@ -128,7 +157,10 @@
       this.phase='flight';this.age=0;this.time=0;this.x=x;this.y=y;
       this.depth=clamp((805-y)/470,0,1);
       this.random=random;
-      this.catch=encounter(s,spot,bait,this.depth,random);
+      // 只帮忙找当天还缺的鱼，咬口后的提竿和收线照旧。
+      const plan=order&&window.Requests?.trip(s,order);
+      const guide=plan&&!plan.have&&!plan.reason&&plan.spot===spot&&plan.bait===bait&&plan.layer===water(this.depth);
+      this.catch=guide?byOrder(s,spot,bait,this.depth,random,order,plan):encounter(s,spot,bait,this.depth,random);
       this.signal=this.catch?.id==='carp'&&random()<.28?'lift':(random()<.18?'run':'sink');
       const t=rand(random,3.6,10.2)+(bait==='corn'?1.2:0);
       this.wait=t;
@@ -141,10 +173,23 @@
       this.warning=0;this.loose=0;this.held=false;this.settled=false;
       this.decision=false;this.notice='';this.reason='';this.events=0;
       // 抛竿只记经历。是否还有带走的名额，以鱼上岸的那天为准。
-      s.casts++;s.bait=bait;
+      s.casts++;if(!plan)s.bait=bait;
     }
     change(phase){this.phase=phase;this.time=0;this.events++}
     miss(reason){this.reason=reason;this.held=false;this.change('miss')}
+    // 快钓只代看漂与收放线。抛竿时已抽好这一竿的遭遇，上岸后仍由 finish 结算一次。
+    quick(){
+      if(this.phase!=='flight'||this.settled)return false;
+      this.update(this.wait+.87-this.time);
+      if(this.strike()){
+        while(this.phase==='fight'){
+          if(this.stress>.65)this.held=false;
+          else if(this.stress<.25)this.held=true;
+          this.update(.1);
+        }
+      }
+      return true;
+    }
     strike(){
       if(this.phase==='drift'){
         this.miss(this.dip>.075?'tease':'early');return false;
@@ -280,6 +325,6 @@
     }
     return {pier,pierImprove};
   }
-  window.Angling={baits,spots,species,weights,weightLabel,catches,quota,left,level,limit,price,cost,upgrade,piers,numerals,
+  window.Angling={baits,spots,species,weights,route,weightLabel,catches,quota,left,level,limit,price,cost,upgrade,piers,numerals,
     rare,awardText,report,Cast};
 })();

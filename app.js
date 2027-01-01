@@ -236,6 +236,11 @@ function updateHUD(){
     tool.parentElement.childNodes[1].textContent=Haul.level(s)<=2?'背篓':Haul.title(s);
   }
   set('#count',count>99?'99+':count||'');
+  const onStreet=s.place==='ranch'&&Countryside.street,shortcut=$('#quickWorkshop canvas');
+  const pic=onStreet?'mail':'windmill';
+  if(shortcut.dataset.item!==pic){shortcut.dataset.item=pic;art.picture(shortcut)}
+  set('#quickWorkshop b',onStreet?'订单':'工坊');
+  set('#batchCount',onStreet?'':Workshop.ready(s)||'');
   const news=P.journalNews();
   set('#mailCount',news.story?'有新信或新画':news.harvest?'有新收获':'');
   $('#mailCount').classList.toggle('harvest',!!news.harvest&&!news.story);
@@ -318,16 +323,16 @@ function bedAction(i,k){
     S.go(x-face*48,y+79,act,face);
   }else if(!S.queuePlot(i,act)&&F.ripe(p))S.previewCrop(i);
 }
-async function beginFishing(id){
+async function beginFishing(id,order=null){
   if(!Angling.spots[id]||sleeping)return;
   const place=Angling.spots[id].place;
-  if(s.place!==place){await travel(place,()=>beginFishing(id));return}
+  if(s.place!==place){await travel(place,()=>beginFishing(id,order));return}
   close();S.stop();pressed.clear();sleeping=true;
   $('#fade').classList.add('crossing');
   const [ok]=await Promise.all([Air.prepare(s,'fishing-'+id),delay(190)]);
   if(ok){
     $('#world').hidden=true;$('.music').hidden=true;
-    Fishing.open(s,id,{
+    Fishing.open(s,id,{order,
       save,book:P.fishBook,help:P.fishHelp,spots:P.actions.spots,pier:P.actions.pier,playing:()=>modal.hidden&&!sleeping,
       exit(){
         $('#world').hidden=false;$('.music').hidden=false;
@@ -450,7 +455,8 @@ function help(){
   show('help','刚搬来的一天',
     '<div class="note"><p>点地面散步，点人和物品互动。拖动画面看四周，双指或滚轮缩放。电脑也能用方向键、WASD 或空格收线。</p>'+
     '<p>按住成熟的菜能先看收成和空位，松手收菜，划开取消。点空地选种子，浇水会长得快些。换季也不会毁掉收成。</p>'+
-    '<p>鸡群和小猪住在风车牧场。种甜玉米喂鸡，给小猪留根胡萝卜。镇上也卖饲料。食槽能放三天的口粮，空着它们也能自己找吃的。</p>'+
+    '<p>鸡群和小猪的食槽能备三天粮。去风车牧场点「巡牧」，幼崽加餐会早一天长大，成年牛、羊、白鸭和羊驼加餐能多收一份。</p>'+
+    '<p>底栏的「工坊」能直接到工坊街，数字是待领批次。订单和配方里，点缺少的材料可以查看来源。</p>'+
     '<p>收成自动入库，周转区的东西能直接用。点背篓留菜，或去仓库把不想卖的收成转到保管区。点上方地名就能换地方。</p>'+
     '<p>从白帆渡口乘船，点红旗驶向浮标。到站后可以撒网、收网。船越大，每天能捕的趟数越多，网越大，每趟带回的海鲜越多。看风景不限次数。</p>'+
     '<p>点上方地名，能看到附近所有去处。打开手记，翻到「等一树花开」，在山坡种树、画小鹿，或看看邻居寄来的礼物。伙伴里能领养橘猫。</p>'+
@@ -494,6 +500,10 @@ const commands={
     if(fileData)enter(fileData);
   },
   prev(){S.shift(-1)},next(){S.shift(1)},view,leaveView(){setView(false)},
+  quickWorkshop(){
+    if(s.place==='ranch'&&Countryside.street)P.actions.orderBoard();
+    else P.actions.route('shop');
+  },
   way(key){const q=S.resolveSign(key);if(q)way(q.kind,q.arg)},
   signs(){s.wandering=!s.wandering;close();sync();flash(s.wandering?'路牌藏起来了。点上方地名也能找路。':'路牌放回来了。')},
   tutorial(){
@@ -635,6 +645,14 @@ function worldClock(resuming=false){
       if(screen==='journal')P.actions.journal();
       if(!modal.hidden&&screen==='rare')P.actions.rare();
       if(!modal.hidden&&screen==='rareCare'&&!$('#rareName'))P.actions.rareCare(panel.querySelector('[data-rare-id]')?.dataset.rareId);
+      // 跨日后重新按当前动物生成动作。改名、领养等输入页不重画。
+      if(!modal.hidden){
+        if(['ranch','ranchRound','pasture','friends','workshop','orderBoard'].includes(screen))P.actions[screen]();
+        else if(screen==='pen')P.actions.pen(panel.querySelector('[data-pen-kind]')?.dataset.penKind);
+        else if(screen==='herd')P.actions.herd(panel.querySelector('[data-herd-id]')?.dataset.herdId);
+        else if(/^pasture-(cow|sheep|cat)$/.test(screen))P.actions.pasture(screen.slice(8));
+        else if(screen==='orderList')P.actions.orderList(panel.querySelector('[data-customer]')?.dataset.customer);
+      }
       if(!modal.hidden&&/^(market-|daily|orderPreview|sellCheck|pasture-market|quotes|terraceCrop|shopStore|wheatStore|weather|haul|bag|recipe|coop|warehouse|outlook|tomorrowField|packLook)/.test(screen))close();
       if(screen==='seaGear'||screen==='coast')P.actions[screen]();
       S.stop();S.refresh();updateHUD();

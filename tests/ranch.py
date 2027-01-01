@@ -117,7 +117,7 @@ def play(g):
     c("ranchRound");g.page("ranchRound")
     c("collect");u("Ranch.eggCount(s)===0&&s.ranch.animals[0].first===s.day")
     ranch();c("ranchRound");c("dig");u("Ranch.pigCount(s)===0&&s.bag.mushroom+s.bag.truffle===606")
-    ranch();c("ranchRound");c("roundCare","5")
+    ranch();c("ranchRound");c("roundCollect","5")
     u("s.ranch.animals[4].last===s.day");c("ranch")
     egg=g.state()["bag"]["egg"]
     for k in kinds[2:]:

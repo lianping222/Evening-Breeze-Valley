@@ -36,6 +36,9 @@
 @media(max-height:430px){#cropNote{padding:4px 9px}#cropNote b{font-size:13px}#cropNote small{font-size:12px}}
 .dock{border-radius:30px;box-shadow:0 3px 0 #714425ab,0 6px 20px #2a140c54,inset 0 0 0 1.5px #d5b885}
 .dock b{font:inherit}#context{background:radial-gradient(ellipse,#ffdb7ba3,#f9eac100 76%)}
+#batchCount:not(:empty){background:#37684d}
+@media(orientation:portrait){.dock button{flex:1;min-width:0;width:auto;white-space:nowrap}}
+@media(orientation:landscape) and (max-width:760px){.dock{max-width:calc(100% - 158px);gap:1px;padding-inline:4px}.dock button{min-width:0;flex-shrink:1}}
 #panel .close{z-index:2}
 #panel .close svg{width:22px}
 #panel h2{padding:0 28px;line-height:1.28}

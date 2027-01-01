@@ -36,7 +36,12 @@
 #panel .shop-line button{padding:8px 14px;font-size:14px;min-height:40px}
 .shop-pile{gap:5px;flex-wrap:wrap;font-size:13px;justify-content:flex-start;margin:5px 0}
 .shop-pile span{display:flex;align-items:center;gap:4px;background:#eef1d7;color:#415435;white-space:nowrap;padding:3px 9px;border-radius:22px}
-.shop-pile span.short{background:#fae1c9;color:#944021}
+.shop-pile .shop-short{display:flex;flex-direction:column;align-items:flex-start;padding:4px 10px 5px;gap:1px;
+  border:1px solid #dbb17c;border-radius:14px;background:#fff0d6;color:#843e20;text-align:left;font:inherit}
+.shop-pile .shop-short span{padding:0;background:none;color:inherit}
+.shop-short small{color:#884728;font-weight:600}
+.shop-short:active{background:#ffdfaa}
+.shop-recipe.requested{border-color:#82995e;background:#f6f8df;box-shadow:inset 4px 0 #82995e}
 .shop-pile canvas{width:27px;height:27px}
 .shop-recipe,.shop-request{margin:8px 0;padding:8px 13px}
 .shop-recipe .shop-line,.shop-request .shop-line{border:none;padding:1px 3px 4px}

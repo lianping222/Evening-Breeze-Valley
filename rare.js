@@ -24,7 +24,7 @@
   const count=(s,side)=>group(side).filter(k=>s.rare[k].since).length;
   const headline=(s,side)=>{
     const list=group(side),total=count(s,side),n=list.reduce((n,k)=>n+s.rare[k].stock,0);
-    return total+' / '+list.length+' 位伙伴 · '+(n?'产物 '+n+' 份':'看看解锁条件');
+    return total+' / '+list.length+' 位伙伴 · '+(n?'产物 '+n+' 份':total===list.length?'看看食槽':'看看解锁条件');
   };
   function criteria(s,k){
     const a=s.rare;
@@ -75,13 +75,16 @@
   }
   function morning(s,n){
     if(!Number.isSafeInteger(n)||n<1)return;
+    const harvests=[];
     // 食槽上限为七餐。按进食先后分配仓位，离线多日与每天回来结果一致。
     for(let day=0;day<Math.min(n,capacity);day++)for(const k of ids){
-      const a=s.rare[k],pack={[animals[k].key]:1};
+      const a=s.rare[k],key=animals[k].key;
       if(!a.since||!a.food)continue;
       a.food--;a.days++;a.stock++;
-      if(window.Warehouse?.room(s,pack))Warehouse.received(s,pack);
+      (harvests[day]??={})[key]=1;
+      window.Warehouse?.received(s,{[key]:1});
     }
+    return harvests;
   }
   function sell(s,k){
     if(!ids.includes(k)||!s.rare[k].stock)return 0;
@@ -150,6 +153,8 @@
     let side='land';
     const face=k=>'<div class="rare-face face-'+k+'" role="img" aria-label="'+animals[k].name+'"></div>';
     const ration=q=>'<small>每餐用'+F.data[q.food].name+' × '+q.qty+'，得'+q.product+' × 1</small>';
+    const stored=(s,id)=>s.warehouse.stock[id]||0;
+    const storedProduct=(s,q)=>stored(s,q.key)?'<small>保管区另有 '+stored(s,q.key)+' 份，取出后可卖。</small>':'';
     const nextMeal=s=>'<small>谷里午夜开饭，现实中还要 <span data-next-meal>'+F.realTime(1440-s.minute)+'</span></small>';
     const progress=([text,n,t,unit])=>text+' '+Math.min(t,n)+' / '+t+(unit?' '+unit:'');
     function rare(to){
@@ -162,7 +167,7 @@
           const met=row[1]>=row[2];
           return '<small class="'+(met?'met':'')+'">'+(met?'✓ ':'')+progress(row)+'</small>';
         }).join('');
-        const note=p.since?'<small>'+level(p.days)+' · 已吃 '+p.days+' 餐</small><small>'+(p.food?'还剩 '+p.food+' 餐':'食槽空了，先歇一歇')+'</small><strong>'+q.product+' × '+p.stock+'</strong>':goal;
+        const note=p.since?'<small>'+level(p.days)+' · 已吃 '+p.days+' 餐</small><small>'+(p.food?'还剩 '+p.food+' 餐':'食槽空了，先歇一歇')+'</small><strong>'+q.product+' × '+p.stock+'</strong>'+storedProduct(s,q):goal;
         return '<article>'+face(k)+'<div><b>'+(p.since?html(p.name)+' · ':'')+q.name+'</b>'+note+ration(q)+'</div>'+
           btn('rareCare',p.since?'照料':ok?'领养':'看看',ok?'primary':'soft',k)+'</article>';
       }).join('');
@@ -191,10 +196,13 @@
           '<div class="rare-days" aria-hidden="true">'+Array.from({length:capacity},(_,i)=>'<i class="'+(i<p.food?'filled':'')+'"></i>').join('')+'</div>'+
           (p.food?'还剩 '+p.food+' 餐'+(left?'':' · 食槽已满'):'食槽空了，先歇一歇。')+nextMeal(s)+'</div>'+
           (left?'<p>可用'+F.data[q.food].name+' '+have+' 份，已扣除预留。手上有 '+s.coins+' 金币。</p>'+
+          (stored(s,q.food)?'<small>保管区另有'+F.data[q.food].name+' '+stored(s,q.food)+' 份，取出后才能喂。</small>'+
+            controls(btn('warehouseGroup','去仓库取粮','sub',Warehouse.catalog[q.food].group)):'')+
           controls(pack('rareFeed',portion(1),meals?1:0,'primary'),meals>1?pack('rareFeed',portion(meals),meals,'soft'):'')+
           controls(pack('rareBuy','买 1 餐 · '+q.cost+' 金币',buy?1:0,'soft'),buy>1?pack('rareBuy','买 '+buy+' 餐 · '+buy*q.cost+' 金币',buy,'soft'):''):'')+
           '<div class="rare-sale">'+q.product+' × '+p.stock+' · 每份底价 '+q.price+' 金币'+
           (p.stock?'<small>周转区 '+Warehouse.fresh(s,q.key)+' 份，伙伴身边 '+(p.stock-Warehouse.fresh(s,q.key))+' 份。仓满时留在这里。</small>':'')+
+          storedProduct(s,q)+
           (p.stock?controls(btn('rareSell','全卖 · '+Haul.proceeds(s,p.stock*q.price)+' 金币','primary',k,!Haul.canSell(s)))+
             '<small>'+(Haul.left(s)?'今日还剩 '+Haul.left(s)+' 笔加成，这笔多得 '+Haul.bonus(s,p.stock*q.price)+' 金币。':'今天的加成已用完，按原价卖。')+'</small>':'')+'</div>';
       }

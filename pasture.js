@@ -53,10 +53,14 @@
     if(!canTreat(s,id))return false;
     const food=animals[id].food,extra=id==='cow'&&s.pasture.milked===s.day;
     const pack={milk:1};
-    if(extra&&(s.bag.milk>=limit||window.Warehouse&&!window.Warehouse.room(s,pack)))return false;
+    // 加餐用掉周转区的一穗玉米，正好给这瓶鲜奶腾出一格。
+    if(extra&&(s.bag.milk>=limit||window.Warehouse&&!Warehouse.fresh(s,food)&&!Warehouse.room(s,pack)))return false;
     if(!F.available(s,food)||!F.take(s,food))return false;
     s.pasture[id+'Treat']=s.day;
-    if(extra){s.bag.milk++;window.Warehouse?.received(s,pack)}
+    if(extra){
+      s.bag.milk++;window.Warehouse?.received(s,pack);
+      window.Ledger?.harvest(s,pack);
+    }
     H.enjoy(s,'pasture-'+id,2);
     return true;
   }
@@ -67,6 +71,7 @@
       const n=2+Number(p.cowTreat===s.day),pack={milk:n};
       if(s.bag.milk+n>limit||window.Warehouse&&!window.Warehouse.room(s,pack))return 0;
       s.bag.milk+=n;p.milked=s.day;window.Warehouse?.received(s,pack);
+      window.Ledger?.harvest(s,pack);
       F.record(s,'firstMilk','头一次挤奶。拎回去的时候，瓶子还是暖的。');
       return n;
     }
@@ -74,6 +79,7 @@
       const n=1+Number(extraWool(p)),pack={fleece:n};
       if(p.wool+n>limit||window.Warehouse&&!window.Warehouse.room(s,pack))return 0;
       p.wool+=n;p.sheared=s.day;window.Warehouse?.received(s,pack);
+      window.Ledger?.harvest(s,{wool:n});
       F.record(s,'firstFleece','剪下来的羊毛软绵绵的，里面还夹着两根干草。');
       return n;
     }

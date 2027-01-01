@@ -16,6 +16,7 @@
       <button data-fish="help" class="fish-help" aria-label="钓鱼方法">?</button>
     </div>
     <button id="rodBudget" data-fish="pier" aria-live="polite"></button>
+    <div id="fishOrder" role="status" hidden></div>
     <div id="fight" hidden>
       <div class="tension-label"><b id="strength">线的松紧</b><span id="length"></span></div>
       <div class="tension"><i></i></div>
@@ -23,6 +24,7 @@
     </div>
     <div id="floatHint" role="status"></div>
     <div id="castTools">
+      <button id="quickCast" data-fish="quick" aria-label="快钓一竿，自动提竿收线">快钓一竿</button>
       <button data-fish="bait" id="bait">${pic('worm')}<span>蚯蚓</span><small>换饵</small></button>
       <button id="strike" aria-label="抛竿"><canvas data-item="reel"></canvas><strong>抛竿</strong></button>
     </div>
@@ -33,6 +35,7 @@
   const out=$('#fishResult'),hint=$('#floatHint'),strike=$('#strike'),box=$('#baitBox');
   let s,spot,hooks,c=null,time=0,lastPhase='',nibble=false,reelAt=0,hold=null,castId=0;
   let lens=[0,0,1600,900],origin=[758,535],resultAt=0,lip=0,budgetDay=0,budgetLevel=0;
+  let order=null,orderMinute=-1,fast=false;
   const misses={
     early:['收得早了','饵还好好地挂在钩上。等漂有大动作再提竿。'],
     tease:['只是试了试饵','刚才那几下是小鱼轻啄。等它把漂拖走。'],
@@ -60,6 +63,7 @@
   function open(state,id,callbacks){
     if(!A.spots[id])return;
     s=state;spot=id;hooks=callbacks;
+    order=hooks.order||null;orderMinute=-1;
     time=0;el.hidden=false;c=null;castId=0;lastPhase='';origin=[760,517];
     $('#waterName').textContent=A.spots[id].name;
     redraw();idle();frame(0);
@@ -67,12 +71,18 @@
   function leave(){
     if(!active())return;
     if(c&&!c.settled&&['miss','land'].includes(c.phase))c.finish(s);
-    drop();c=null;el.hidden=true;out.hidden=true;box.hidden=true;
+    drop();c=null;order=null;el.hidden=true;out.hidden=true;box.hidden=true;
     hooks.save();hooks.exit();
   }
+  const current=()=>order&&Requests.trip(s,order,spot);
   function bait(){
-    const btn=$('#bait'),k=s.bait;
-    btn.innerHTML=pic(k)+'<span>'+A.baits[k].name+'</span><small>换饵</small>';redraw(btn);
+    const btn=$('#bait'),a=current(),k=a&&!a.have?a.bait:s.bait;
+    btn.innerHTML=pic(k)+'<span>'+A.baits[k].name+'</span><small>'+(a?'回鱼单':'换饵')+'</small>';redraw(btn);
+    orderMinute=Math.floor(s.minute);
+    const flag=$('#fishOrder');
+    flag.hidden=!a;
+    if(a)flag.textContent=F.data[a.id].name+' · '+(a.have?'已经可以交单':a.reason||
+      a.layer+' · 最多 '+(8-order.misses)+' 竿有鱼讯');
   }
   function remaining(){
     budgetDay=s.day;budgetLevel=A.level(s,spot);
@@ -91,11 +101,11 @@
     }
   }
   function idle(){
-    c=null;hold=null;lastPhase='';out.hidden=true;
+    c=null;hold=null;lastPhase='';out.hidden=true;fast=false;
     el.dataset.phase='ready';el.classList.remove('fish-on');
     box.hidden=true;$('#castTools').hidden=false;$('#fight').hidden=true;
-    $('#bait').disabled=false;strike.classList.remove('holding');bait();button('抛竿');
-    say(withJoe()?'老乔用的是蓝漂，红漂是你的。':independent()?'':'轻点水面选落点，或按「抛竿」');
+    $('#bait').disabled=false;$('#quickCast').hidden=false;strike.classList.remove('holding');bait();button('抛竿');
+    say(order&&!current()?.have?'按「抛竿」或「快钓一竿」用推荐落点':withJoe()?'老乔用的是蓝漂，红漂是你的。':independent()?'':'轻点水面选落点，或按「抛竿」');
     remaining();
     resize();
   }
@@ -117,14 +127,16 @@
     if(hint.textContent!==label)hint.textContent=label;
     hint.hidden=!label;
   }
-  function cast(x,y){
+  function cast(x,y,quick=false){
     strike.classList.remove('holding');
-    const [l,t,w,h]=lens;
+    const [l,t,w,h]=lens,a=current(),guided=a&&!a.have;
     const tx=clamp(x??origin[0],l+w*(withJoe()?.265:.145),l+w*.785);
-    const ty=clamp(y??origin[1],Math.max(325,t+h*.35),Math.min(741,t+h*.744));
+    const ty=guided&&y===undefined?805-a.depth*470:clamp(y??origin[1],Math.max(325,t+h*.35),Math.min(741,t+h*.744));
     origin=[tx,ty];castId++;
-    c=new A.Cast(s,spot,s.bait,tx,ty);
+    fast=quick;
+    c=new A.Cast(s,spot,guided?a.bait:s.bait,tx,ty,Math.random,order);
     out.hidden=true;box.hidden=true;nibble=false;lip=0;
+    $('#quickCast').hidden=true;$('#fishOrder').hidden=true;
     $('#castTools').hidden=false;$('#bait').disabled=true;
     hooks.save();remaining();Nature.play('cast');phase();
   }
@@ -180,6 +192,13 @@
     const control=e.target.closest('[data-fish]');if(!control||!active()||!hooks.playing())return;
     const cmd=control.dataset.fish;
     if(cmd==='exit'){leave();return}
+    if(cmd==='quick'){if(!c&&box.hidden)cast(undefined,undefined,true);return}
+    if(cmd==='order'||cmd==='bait'&&order){
+      if(c&&(!c.settled||time-resultAt<.26))return;
+      const back=order?.back;
+      if(back){leave();back()}
+      return;
+    }
     if(cmd==='pier'){
       if(!c||c.settled){box.hidden=true;hooks.pier?.(spot)}
       return;
@@ -198,11 +217,14 @@
     }
     if(time-resultAt<.26||!c?.settled)return;
     if(cmd==='again'){idle();cast()}
+    if(cmd==='quickAgain'){idle();cast(undefined,undefined,true)}
     if(cmd==='spot')idle();
     if(cmd==='release'){
       if(c.release(s)){
         Nature.play('plop');Hearth.enjoy(s,'release',3);
-        idle();say('它甩了一下尾巴，游回了深水。放流不占带走的名额。');hooks.save();
+        const a=current(),match=a&&a.id===c.catch.id;
+        idle();
+        say(match&&a.watch?'已记下今天的观察，放流也能交单。':match&&!a.have?'放回水里了。交货时要留一条鱼。':'它甩了一下尾巴，游回了深水。放流不占带走的名额。');hooks.save();
       }
     }
   });
@@ -240,12 +262,18 @@
       small='老乔说，“'+advice+'”'+(!miss&&!c.catch.odd?'　'+small:'');
     }
     say('');
+    const a=current();
+    const progress=a?(a.have?(a.watch?'观察已记好，放流也算。':'留一条'+F.data[a.id].name+'交单。'):
+      a.reason||'鱼单 · '+F.data[a.id].name+'，再按单抛最多 '+(8-order.misses)+' 竿。'):'';
+    if(a)extra+='<button data-fish="order" class="'+(a.have?'primary':'soft')+'">'+(a.have?'去交单':'回鱼单')+'</button>';
     out.className=miss?'emptyCast':rare?'landed rare-catch':'landed';
     out.innerHTML=(icon?'<div class="catchPic">'+icon+'</div>':'')+
       '<div class="catchText"><h3>'+title+(record?'<em>个人纪录</em>':'')+'</h3><p>'+text+'</p>'+
       value+(small?'<small>'+small+'</small>':'')+
+      (progress?'<small class="fish-progress">'+progress+'</small>':'')+
       '<small class="fish-rest">这里今天带鱼的名额已满，下一尾会自动放流。</small>'+
-      '<div class="catchButtons">'+extra+'<button data-fish="spot" class="soft">换落点</button><button data-fish="again" class="primary">再来一竿</button>'+
+      '<div class="catchButtons">'+extra+'<button data-fish="spot" class="soft">换落点</button><button data-fish="again" class="'+(fast?'soft':'primary')+'">再来一竿</button>'+
+      '<button data-fish="quickAgain" class="'+(fast?'primary':'soft')+'">'+(fast?'再快钓一竿':'快钓一竿')+'</button>'+
       '<button data-fish="change" class="soft">换钓位</button></div></div>';
     remaining();out.hidden=false;out.scrollTop=0;redraw(out);hooks.save();
   }
@@ -436,10 +464,21 @@
     time+=dt;
     if(budgetDay!==s.day||budgetLevel!==A.level(s,spot)){
       const midnight=budgetDay!==s.day;
+      if(midnight&&order){
+        order=null;origin=[760,517];bait();
+        out.querySelector('[data-fish="order"]')?.remove();
+        const line=out.querySelector('.fish-progress');
+        if(line)line.textContent='午夜换单了，回岸后可以看看今天的鱼单。';
+      }
       remaining();
       if(!c)say((midnight?'新的一天。':'钓位修好了。')+'今天这里还可带走 '+A.left(s,spot)+' 条鱼。');
     }
-    if(c&&!c.settled){c.update(dt);phase()}
+    if(order&&!c&&orderMinute!==Math.floor(s.minute))bait();
+    if(c&&!c.settled){
+      if(fast&&c.age>=.52)c.quick();
+      else c.update(dt);
+      phase();
+    }
     const label='第 '+s.day+' 天　'+F.clock(s)+' · '+F.skyName(s);
     if($('#riverTime').textContent!==label)$('#riverTime').textContent=label;
     draw();
